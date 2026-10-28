@@ -1,0 +1,103 @@
+export type LocalDate = string;
+export type TaskIcon = 'book' | 'piano' | 'english' | 'sport' | 'art' | 'chores' | 'sleep' | 'custom';
+export type RewardIcon = 'gift' | 'toy' | 'snack' | 'trip' | 'book' | 'heart';
+
+export interface Task {
+  id: string;
+  title: string;
+  note: string;
+  icon: TaskIcon;
+  minutes: number;
+  weekdays: number[];
+  required: boolean;
+  archived: boolean;
+}
+
+export interface DayTask {
+  id: string;
+  title: string;
+  note: string;
+  icon: TaskIcon;
+  minutes: number;
+  required: boolean;
+}
+
+export interface PenaltyRule {
+  enabled: boolean;
+  afterDays: number;
+  stars: number;
+}
+
+export interface DayRecord {
+  date: LocalDate;
+  tasks: DayTask[];
+  completedIds: string[];
+  excusedIds: string[];
+  restReason: string | null;
+  bonusReason: string | null;
+  penaltyRule: PenaltyRule;
+}
+
+export interface Reward {
+  id: string;
+  title: string;
+  note: string;
+  icon: RewardIcon;
+  cost: number;
+  archived: boolean;
+}
+
+export interface Redemption {
+  id: string;
+  rewardId: string;
+  title: string;
+  icon: RewardIcon;
+  cost: number;
+  date: LocalDate;
+  createdAt: string;
+  refunded: boolean;
+}
+
+export interface AppData {
+  schemaVersion: 1;
+  childName: string;
+  startedOn: LocalDate;
+  tasks: Task[];
+  days: Record<LocalDate, DayRecord>;
+  rewards: Reward[];
+  redemptions: Redemption[];
+  settings: {
+    penalty: PenaltyRule;
+    parentPinHash: string | null;
+    goalRewardId: string | null;
+  };
+}
+
+export interface DaySummary {
+  requiredCount: number;
+  completedCount: number;
+  excusedCount: number;
+  allComplete: boolean;
+  baseStars: number;
+  bonusStars: number;
+  earned: number;
+  status: 'pending' | 'complete' | 'missed' | 'rest' | 'unscheduled';
+}
+
+export interface LedgerEntry {
+  id: string;
+  date: LocalDate;
+  kind: 'daily' | 'bonus' | 'penalty' | 'redemption' | 'refund';
+  title: string;
+  amount: number;
+}
+
+export interface Progress {
+  balance: number;
+  totalEarned: number;
+  totalSpent: number;
+  totalPenalties: number;
+  completedDays: number;
+  streak: number;
+  entries: LedgerEntry[];
+}

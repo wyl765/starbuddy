@@ -1,0 +1,399 @@
+import type {
+  AppData,
+  DayRecord,
+  DayTask,
+  PenaltyRule,
+  Redemption,
+  Reward,
+  RewardIcon,
+  Task,
+  TaskIcon,
+} from './types';
+
+export const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
+const MAX_HISTORY_YEARS = 20;
+const MAX_HISTORY_DAYS = MAX_HISTORY_YEARS * 366 + 1;
+const MAX_TEMPLATES = 500;
+const MAX_REDEMPTIONS = 20_000;
+
+function invalid(path: string, reason: string): never {
+  throw new Error(`数据校验失败：${path}${reason}`);
+}
+
+function byteLength(text: string): number {
+  let bytes = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code < 0x80) {
+      bytes += 1;
+    } else if (code < 0x800) {
+      bytes += 2;
+    } else if (
+      code >= 0xd800 &&
+      code <= 0xdbff &&
+      index + 1 < text.length &&
+      text.charCodeAt(index + 1) >= 0xdc00 &&
+      text.charCodeAt(index + 1) <= 0xdfff
+    ) {
+      bytes += 4;
+      index += 1;
+    } else {
+      bytes += 3;
+    }
+    if (bytes > MAX_BACKUP_BYTES) return bytes;
+  }
+  return bytes;
+}
+
+function checkSize(text: string): void {
+  if (text.length > MAX_BACKUP_BYTES || byteLength(text) > MAX_BACKUP_BYTES) {
+    invalid('备份文件', '超过 5 MB，请使用较小的有效备份');
+  }
+}
+
+function isObject(input: unknown): input is Record<string, unknown> {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
+  const prototype: unknown = Object.getPrototypeOf(input);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function object(input: unknown, path: string, fields?: readonly string[]): Record<string, unknown> {
+  if (!isObject(input)) invalid(path, '必须是普通对象');
+  if (Object.getOwnPropertySymbols(input).length !== 0) invalid(path, '包含不支持的属性');
+  const keys = Object.keys(input);
+  if (fields && (keys.length !== fields.length || keys.some((key) => !fields.includes(key)))) {
+    invalid(path, '字段缺失或含有不支持的字段');
+  }
+  for (const key of Object.getOwnPropertyNames(input)) {
+    const descriptor = Object.getOwnPropertyDescriptor(input, key);
+    if (!descriptor || !descriptor.enumerable || !('value' in descriptor)) {
+      invalid(path, '包含不支持的属性');
+    }
+  }
+  return input;
+}
+
+function array(input: unknown, path: string, maximum: number): unknown[] {
+  if (!Array.isArray(input)) invalid(path, '必须是数组');
+  if (input.length > maximum) invalid(path, `数量不能超过 ${maximum}`);
+  for (let index = 0; index < input.length; index += 1) {
+    if (!Object.hasOwn(input, index)) invalid(path, '不能包含空位');
+    const descriptor = Object.getOwnPropertyDescriptor(input, String(index));
+    if (!descriptor || !('value' in descriptor)) invalid(path, '包含不支持的属性');
+  }
+  if (
+    Object.getOwnPropertySymbols(input).length !== 0 ||
+    Object.getOwnPropertyNames(input).length !== input.length + 1
+  ) {
+    invalid(path, '包含不支持的属性');
+  }
+  return input;
+}
+
+function integer(input: unknown, path: string, minimum: number, maximum: number): number {
+  if (typeof input !== 'number' || !Number.isSafeInteger(input) || input < minimum || input > maximum) {
+    invalid(path, `必须是 ${minimum} 至 ${maximum} 之间的整数`);
+  }
+  return input;
+}
+
+function boolean(input: unknown, path: string): boolean {
+  if (typeof input !== 'boolean') invalid(path, '必须是布尔值');
+  return input;
+}
+
+function pad(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
+function localDate(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function daysInMonth(year: number, month: number): number {
+  if (month === 2) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
+  return [4, 6, 9, 11].includes(month) ? 30 : 31;
+}
+
+function calendarDate(input: unknown, path: string): string {
+  if (typeof input !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(input)) {
+    invalid(path, '必须是 YYYY-MM-DD 日期');
+  }
+  const year = Number(input.slice(0, 4));
+  const month = Number(input.slice(5, 7));
+  const day = Number(input.slice(8, 10));
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) {
+    invalid(path, '不是有效的日历日期');
+  }
+  return input;
+}
+
+function timestamp(input: unknown, path: string, now: Date): string {
+  if (
+    typeof input !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(input)
+  ) {
+    invalid(path, '必须是带时区的 ISO 时间');
+  }
+  calendarDate(input.slice(0, 10), path);
+  if (
+    Number(input.slice(11, 13)) > 23 ||
+    Number(input.slice(14, 16)) > 59 ||
+    Number(input.slice(17, 19)) > 59
+  ) {
+    invalid(path, '时间无效');
+  }
+  const offset = /[+-](\d{2}):(\d{2})$/.exec(input);
+  if (offset && (Number(offset[1]) > 23 || Number(offset[2]) > 59)) invalid(path, '时区无效');
+  const value = Date.parse(input);
+  if (!Number.isFinite(value)) invalid(path, '时间无效');
+  if (value > now.getTime()) invalid(path, '不能是未来时间，请检查设备日期');
+  return input;
+}
+
+function taskIcon(input: unknown, path: string): TaskIcon {
+  switch (input) {
+    case 'book':
+    case 'piano':
+    case 'english':
+    case 'sport':
+    case 'art':
+    case 'chores':
+    case 'sleep':
+    case 'custom':
+      return input;
+    default:
+      return invalid(path, '不是有效的任务图标');
+  }
+}
+
+function rewardIcon(input: unknown, path: string): RewardIcon {
+  switch (input) {
+    case 'gift':
+    case 'toy':
+    case 'snack':
+    case 'trip':
+    case 'book':
+    case 'heart':
+      return input;
+    default:
+      return invalid(path, '不是有效的奖励图标');
+  }
+}
+
+function unique<T extends { id: string }>(items: T[], path: string): T[] {
+  const ids = new Set<string>();
+  for (const item of items) {
+    if (ids.has(item.id)) invalid(path, '包含重复 ID');
+    ids.add(item.id);
+  }
+  return items;
+}
+
+/** Rebuild each supported field rather than trusting imported object shapes. */
+export function validateData(input: unknown): AppData {
+  const now = new Date();
+  const today = localDate(now);
+  const cutoffYear = now.getFullYear() - MAX_HISTORY_YEARS;
+  const cutoff = `${cutoffYear}-${pad(now.getMonth() + 1)}-${pad(
+    Math.min(now.getDate(), daysInMonth(cutoffYear, now.getMonth() + 1)),
+  )}`;
+  let stringBytes = 0;
+  const text = (value: unknown, path: string, maximum: number, nonempty = false): string => {
+    if (typeof value !== 'string' || value.length > maximum) {
+      invalid(path, `必须是不超过 ${maximum} 字符的文字`);
+    }
+    if (nonempty && value.trim().length === 0) invalid(path, '不能为空');
+    stringBytes += byteLength(value);
+    if (stringBytes > MAX_BACKUP_BYTES) invalid('数据', '超过 5 MB');
+    return value;
+  };
+  const id = (value: unknown, path: string): string => {
+    const result = text(value, path, 128, true);
+    if (
+      result !== result.trim() ||
+      /[\u0000-\u001f\u007f]/.test(result) ||
+      ['__proto__', 'prototype', 'constructor'].includes(result)
+    ) {
+      invalid(path, '不是有效的 ID');
+    }
+    return result;
+  };
+  const date = (value: unknown, path: string): string => {
+    const result = calendarDate(value, path);
+    if (result > today) invalid(path, '不能是未来日期，请检查设备日期');
+    if (result < cutoff) invalid(path, '历史记录不能超过 20 年');
+    return result;
+  };
+  const penalty = (value: unknown, path: string): PenaltyRule => {
+    const source = object(value, path, ['enabled', 'afterDays', 'stars']);
+    return {
+      enabled: boolean(source.enabled, `${path}.enabled`),
+      afterDays: integer(source.afterDays, `${path}.afterDays`, 1, 365),
+      stars: integer(source.stars, `${path}.stars`, 1, 1_000_000),
+    };
+  };
+  const dayTask = (source: Record<string, unknown>, path: string): DayTask => ({
+    id: id(source.id, `${path}.id`),
+    title: text(source.title, `${path}.title`, 120, true),
+    note: text(source.note, `${path}.note`, 2000),
+    icon: taskIcon(source.icon, `${path}.icon`),
+    minutes: integer(source.minutes, `${path}.minutes`, 1, 1440),
+    required: boolean(source.required, `${path}.required`),
+  });
+  const source = object(input, 'data', [
+    'schemaVersion', 'childName', 'startedOn', 'tasks', 'days', 'rewards', 'redemptions', 'settings',
+  ]);
+  if (source.schemaVersion !== 1) invalid('schemaVersion', '不受支持，请更新应用后重试');
+  const startedOn = date(source.startedOn, 'startedOn');
+  const tasks = unique(
+    array(source.tasks, 'tasks', MAX_TEMPLATES).map((value, index): Task => {
+      const path = `tasks[${index}]`;
+      const task = object(value, path, [
+        'id', 'title', 'note', 'icon', 'minutes', 'weekdays', 'required', 'archived',
+      ]);
+      const weekdays = array(task.weekdays, `${path}.weekdays`, 7).map((day, dayIndex) =>
+        integer(day, `${path}.weekdays[${dayIndex}]`, 0, 6),
+      );
+      if (weekdays.length === 0 || new Set(weekdays).size !== weekdays.length) {
+        invalid(`${path}.weekdays`, '必须至少选择一天，且不能重复');
+      }
+      return { ...dayTask(task, path), weekdays, archived: boolean(task.archived, `${path}.archived`) };
+    }),
+    'tasks',
+  );
+  const daySource = object(source.days, 'days');
+  const dayKeys = Object.keys(daySource);
+  if (dayKeys.length > MAX_HISTORY_DAYS) invalid('days', '历史记录不能超过 20 年');
+  const days: Record<string, DayRecord> = {};
+  for (const key of dayKeys) {
+    date(key, 'days 的日期键');
+    const path = `days[${key}]`;
+    const day = object(daySource[key], path, [
+      'date', 'tasks', 'completedIds', 'excusedIds', 'restReason', 'bonusReason', 'penaltyRule',
+    ]);
+    const recordedDate = date(day.date, `${path}.date`);
+    if (recordedDate !== key) invalid(path, '日期与键不一致');
+    if (recordedDate < startedOn) invalid(path, '不能早于开始日期');
+    const snapshots = unique(
+      array(day.tasks, `${path}.tasks`, MAX_TEMPLATES).map((value, index) => {
+        const snapshotPath = `${path}.tasks[${index}]`;
+        return dayTask(
+          object(value, snapshotPath, ['id', 'title', 'note', 'icon', 'minutes', 'required']),
+          snapshotPath,
+        );
+      }),
+      `${path}.tasks`,
+    );
+    const ownIds = new Set(snapshots.map((task) => task.id));
+    const references = (value: unknown, referencePath: string): string[] => {
+      const ids = array(value, referencePath, MAX_TEMPLATES).map((value, index) =>
+        id(value, `${referencePath}[${index}]`),
+      );
+      if (new Set(ids).size !== ids.length) invalid(referencePath, '包含重复 ID');
+      if (ids.some((taskId) => !ownIds.has(taskId))) invalid(referencePath, '只能引用当天任务');
+      return ids;
+    };
+    const completedIds = references(day.completedIds, `${path}.completedIds`);
+    const excusedIds = references(day.excusedIds, `${path}.excusedIds`);
+    const completed = new Set(completedIds);
+    if (excusedIds.some((taskId) => completed.has(taskId))) invalid(path, '完成和请假任务不能重叠');
+    const restReason = day.restReason === null ? null : text(day.restReason, `${path}.restReason`, 1000, true);
+    const bonusReason = day.bonusReason === null ? null : text(day.bonusReason, `${path}.bonusReason`, 1000, true);
+    if (restReason !== null && bonusReason !== null) invalid(path, '休息日不能获得额外奖励');
+    days[key] = {
+      date: recordedDate,
+      tasks: snapshots,
+      completedIds,
+      excusedIds,
+      restReason,
+      bonusReason,
+      penaltyRule: penalty(day.penaltyRule, `${path}.penaltyRule`),
+    };
+  }
+  const rewards = unique(
+    array(source.rewards, 'rewards', MAX_TEMPLATES).map((value, index): Reward => {
+      const path = `rewards[${index}]`;
+      const reward = object(value, path, ['id', 'title', 'note', 'icon', 'cost', 'archived']);
+      return {
+        id: id(reward.id, `${path}.id`),
+        title: text(reward.title, `${path}.title`, 120, true),
+        note: text(reward.note, `${path}.note`, 2000),
+        icon: rewardIcon(reward.icon, `${path}.icon`),
+        cost: integer(reward.cost, `${path}.cost`, 1, 1_000_000),
+        archived: boolean(reward.archived, `${path}.archived`),
+      };
+    }),
+    'rewards',
+  );
+  const redemptions = unique(
+    array(source.redemptions, 'redemptions', MAX_REDEMPTIONS).map((value, index): Redemption => {
+      const path = `redemptions[${index}]`;
+      const redemption = object(value, path, ['id', 'rewardId', 'title', 'icon', 'cost', 'date', 'createdAt', 'refunded']);
+      const redemptionDate = date(redemption.date, `${path}.date`);
+      if (redemptionDate < startedOn) invalid(path, '不能早于开始日期');
+      return {
+        id: id(redemption.id, `${path}.id`),
+        rewardId: id(redemption.rewardId, `${path}.rewardId`),
+        title: text(redemption.title, `${path}.title`, 120, true),
+        icon: rewardIcon(redemption.icon, `${path}.icon`),
+        cost: integer(redemption.cost, `${path}.cost`, 1, 1_000_000),
+        date: redemptionDate,
+        createdAt: timestamp(redemption.createdAt, `${path}.createdAt`, now),
+        refunded: boolean(redemption.refunded, `${path}.refunded`),
+      };
+    }),
+    'redemptions',
+  );
+  const settings = object(source.settings, 'settings', ['penalty', 'parentPinHash', 'goalRewardId']);
+  const parentPinHash = settings.parentPinHash === null
+    ? null
+    : text(settings.parentPinHash, 'settings.parentPinHash', 64, true);
+  if (parentPinHash !== null && !/^[a-f0-9]{64}$/.test(parentPinHash)) {
+    invalid('settings.parentPinHash', '必须是 SHA-256 哈希');
+  }
+  const goalRewardId = settings.goalRewardId === null ? null : id(settings.goalRewardId, 'settings.goalRewardId');
+  if (goalRewardId !== null && !rewards.some((reward) => reward.id === goalRewardId && !reward.archived)) {
+    invalid('settings.goalRewardId', '必须指向可用奖励');
+  }
+  const data: AppData = {
+    schemaVersion: 1,
+    childName: text(source.childName, 'childName', 60, true),
+    startedOn,
+    tasks,
+    days,
+    rewards,
+    redemptions,
+    settings: { penalty: penalty(settings.penalty, 'settings.penalty'), parentPinHash, goalRewardId },
+  };
+  checkSize(JSON.stringify(data));
+  return data;
+}
+
+export function parseBackup(text: string): AppData {
+  if (typeof text !== 'string') invalid('备份文件', '必须是 JSON 文本');
+  checkSize(text);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  } catch {
+    return invalid('备份文件', '不是有效的 JSON');
+  }
+  const envelope = object(parsed, '备份文件', ['format', 'version', 'exportedAt', 'data']);
+  if (envelope.format !== 'little-stars-backup') invalid('备份格式', '不受支持');
+  if (envelope.version !== 1) invalid('备份版本', '不受支持，请更新应用后重试');
+  timestamp(envelope.exportedAt, 'exportedAt', new Date());
+  return validateData(envelope.data);
+}
+
+export function serializeBackup(data: AppData): string {
+  const validated = validateData(data);
+  const text = JSON.stringify({
+    format: 'little-stars-backup',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    data: validated,
+  }, null, 2);
+  checkSize(text);
+  return text;
+}

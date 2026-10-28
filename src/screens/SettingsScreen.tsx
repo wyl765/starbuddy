@@ -1,0 +1,45 @@
+import React from 'react';
+import { Pressable, View } from 'react-native';
+import { taskMeta, theme } from '../theme';
+import type { AppData, Task } from '../types';
+import { Button, Card, Icon, IconButton, Txt, common } from '../components/ui';
+
+export default function SettingsScreen({ data, onTask, onRules, onExport, onImport, onPin, onLock, busy }: {
+  data: AppData; onTask: (task: Task | null) => void; onRules: () => void; onExport: () => void; onImport: () => void; onPin: () => void; onLock: () => void; busy: boolean;
+}) {
+  const penalty = data.settings.penalty;
+  return <View style={{ gap: 24 }}>
+    <View style={[common.between, { flexWrap: 'wrap' }]}><View><Txt size={28} weight="800">家长小天地 <Txt size={25}>☕</Txt></Txt><Txt size={13} color={theme.muted} style={{ marginTop: 6 }}>一起商量，温柔坚持。让规则适合你们的生活。</Txt></View><Button label="回到孩子模式" icon="lock" onPress={onLock} variant="secondary" /></View>
+    <Card>
+      <View style={common.between}><View style={[common.row, { gap: 15 }]}><View style={{ width: 57, height: 57, borderRadius: 19, backgroundColor: theme.purpleLight, justifyContent: 'center', alignItems: 'center' }}><Txt size={29}>🐰</Txt></View><View><Txt size={18} weight="700">{data.childName}的成长计划</Txt><Txt size={12} color={theme.muted}>从 {data.startedOn} 开始，记录每一点进步</Txt></View></View><IconButton icon="edit-2" label="修改孩子名字和规则" onPress={onRules} /></View>
+    </Card>
+    <Card>
+      <View style={[common.between, { marginBottom: 8 }]}><Txt size={18} weight="700">每天做些什么</Txt><Button label="添加任务" icon="plus" onPress={() => onTask(null)} variant="secondary" /></View>
+      <Txt size={12} color={theme.muted}>时间、重复日期和必做 / 选做，都可以自由安排。更改影响今天和以后，不改写历史。</Txt>
+      {data.tasks.filter((t) => !t.archived).map((task) => <Pressable key={task.id} onPress={() => onTask(task)} accessibilityRole="button" accessibilityLabel={`管理${task.title}`} style={[common.between, { paddingVertical: 17, borderBottomWidth: 1, borderColor: theme.line }]}><View style={[common.row, { gap: 13, flex: 1 }]}><View style={{ backgroundColor: taskMeta[task.icon].bg, width: 46, height: 46, borderRadius: 13, alignItems: 'center', justifyContent: 'center' }}><Txt size={23}>{taskMeta[task.icon].emoji}</Txt></View><View style={{ flex: 1 }}><Txt size={14} weight="600">{task.title} <Txt size={11} color={theme.muted}>{task.required ? '必做' : '选做'}</Txt></Txt><Txt size={11} color={theme.muted}>{task.weekdays.length === 7 ? '每天' : task.weekdays.map((n) => `周${'日一二三四五六'[n]}`).join('、')}{task.minutes ? ` · ${task.minutes} 分钟` : ''}</Txt></View></View><Icon name="chevron-right" size={17} /></Pressable>)}
+      {data.tasks.some((t) => t.archived) && <View style={{ marginTop: 17, gap: 8 }}><Txt size={12} color={theme.muted}>已归档 · 点击可编辑并恢复</Txt><View style={common.wrap}>{data.tasks.filter((t) => t.archived).map((t) => <Button key={t.id} label={`${taskMeta[t.icon].emoji} ${t.title}`} variant="ghost" onPress={() => onTask(t)} />)}</View></View>}
+    </Card>
+    <Card>
+      <View style={common.between}><Txt size={18} weight="700">我们的小约定</Txt><Button label="调整规则" icon="sliders" onPress={onRules} variant="ghost" /></View>
+      <View style={{ gap: 17, marginTop: 15 }}>{[
+        ['star', '每天最多 2 颗星星', '必做任务全部完成 +1，家长认可的额外表现 +1。'],
+        ['heart', '身体和心情，永远更重要', '整天请假或单项豁免不受罚；全部豁免不自动奖励。'],
+        ['minus-circle', penalty.enabled ? `每连续 ${penalty.afterDays} 个未完成日，扣 ${penalty.stars} 颗星` : '未完成不扣星', penalty.enabled ? '已开启约定扣星 · 只结算已结束日期 · 不扣到负数' : '默认用鼓励帮助坚持。也可以按家庭约定开启扣星。'],
+      ].map(([icon, title, description]) => <View key={title} style={[common.row, { alignItems: 'flex-start', gap: 13 }]}><Icon name={icon === 'star' ? 'star' : icon === 'heart' ? 'heart' : 'minus-circle'} color={theme.purple} size={19} /><View style={{ flex: 1 }}><Txt weight="600" size={13}>{title}</Txt><Txt size={12} color={theme.muted} style={{ marginTop: 3 }}>{description}</Txt></View></View>)}</View>
+      <Txt size={11} color={theme.purple} style={{ marginTop: 20 }}>扣星规则调整从明天开始，不追溯历史。请假会中断连续未完成计数。</Txt>
+    </Card>
+    <Card>
+      <View style={common.between}><Txt size={18} weight="700">家长保护</Txt><Icon name="shield" color={theme.purple} /></View>
+      <Txt size={13} color={theme.muted} style={{ marginTop: 12, marginBottom: 16 }}>{data.settings.parentPinHash ? '已设置家长密码。修改规则、补打卡、额外奖励和兑换礼物都需要家长模式。' : '还没有设置家长密码。建议设置后，再把设备交给孩子打卡。未设置时，确认身份即可进入。'}</Txt>
+      <Button label={data.settings.parentPinHash ? '修改家长密码' : '设置家长密码'} variant="secondary" icon="key" onPress={onPin} style={{ alignSelf: 'flex-start' }} />
+      <Txt size={11} color={theme.subtle} style={{ marginTop: 12 }}>用于防止误操作，不是数据加密。请妥善记住密码；本地应用不提供云端找回。</Txt>
+    </Card>
+    <Card>
+      <View style={common.between}><Txt size={18} weight="700">数据只属于你们</Txt><Icon name="hard-drive" color={theme.green} /></View>
+      <Txt color={theme.muted} size={13} style={{ marginTop: 12, lineHeight: 23 }}>无需登录，没有云端存储。所有任务、打卡、星星和礼品记录都保存在当前设备。换设备时，导出备份文件，再到新设备导入即可。</Txt>
+      <View style={[common.wrap, { marginTop: 19 }]}><Button label={busy ? '处理中…' : '导出完整备份'} icon="download" onPress={onExport} disabled={busy} /><Button label="从备份导入" icon="upload" variant="secondary" onPress={onImport} disabled={busy} /></View>
+      <View style={[common.hint, { marginTop: 18, backgroundColor: theme.yellowLight }]}><Txt size={12} color="#A18B5F">请定期导出备份。卸载 App 或清理浏览器数据可能丢失记录。备份包含孩子名字、全部记录及家长密码摘要，请保存在私人位置。导入将替换当前记录，不会自动合并。</Txt></View>
+    </Card>
+    <View style={{ alignItems: 'center', gap: 5, paddingVertical: 8 }}><Txt size={14} weight="700" color={theme.purple}>星伴 · Little Steps</Txt><Txt size={11} color={theme.subtle}>版本 1.0.0 · 陪伴每一个小小的成长</Txt></View>
+  </View>;
+}
