@@ -6,6 +6,7 @@ export const BACKUP_PRIVACY_WARNING =
   '备份文件未加密，包含孩子的姓名、习惯记录和家长 PIN 的哈希。请仅保存在可信设备，不要公开分享。';
 
 const PIN_SALT = 'little-stars:parent-pin:v1:';
+let exportSequence = 0;
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : '设备无法完成文件操作';
@@ -18,8 +19,8 @@ function checkFileSize(size: number): void {
 }
 
 export async function hashPin(pin: string): Promise<string> {
-  if (typeof pin !== 'string' || !/^[0-9]{4,6}$/.test(pin)) {
-    throw new Error('家长 PIN 必须是 4 至 6 位数字。');
+  if (typeof pin !== 'string' || !/^[0-9]{4}$/.test(pin)) {
+    throw new Error('家长 PIN 必须是 4 位数字。');
   }
   try {
     const crypto = await import('expo-crypto');
@@ -27,13 +28,13 @@ export async function hashPin(pin: string): Promise<string> {
       encoding: crypto.CryptoEncoding.HEX,
     });
   } catch (error) {
-    throw new Error(`无法设置家长 PIN，请重试。${message(error)}`);
+    throw new Error(`无法处理家长 PIN，请重试。${message(error)}`);
   }
 }
 
 export async function exportBackup(data: AppData): Promise<'shared' | 'downloaded'> {
   const text = serializeBackup(data);
-  const filename = `little-stars-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+  const filename = `little-stars-${new Date().toISOString().replace(/[:.]/g, '-')}-${exportSequence++}.json`;
   try {
     if (Platform.OS === 'web') {
       const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
@@ -59,21 +60,22 @@ export async function exportBackup(data: AppData): Promise<'shared' | 'downloade
     const { File, Paths } = await import('expo-file-system');
     const file = new File(Paths.cache, filename);
     try {
-      file.write(text);
+      file.create();
+      await file.write(text);
       await sharing.shareAsync(file.uri, {
         mimeType: 'application/json',
         UTI: 'public.json',
-        dialogTitle: '保存小星星备份',
+        dialogTitle: '保存星伴备份',
       });
-    } finally {
-      if (file.exists) {
-        try {
-          file.delete();
-        } catch {
-          // A temporary cache file is preferable to reporting a completed share as failed.
-        }
+    } catch (error) {
+      try {
+        if (file.exists) file.delete();
+      } catch (cleanupError) {
+        console.warn('清理导出备份缓存失败，临时文件可能仍保留在设备中。', cleanupError);
       }
+      throw error;
     }
+    // Keep successful exports in OS-managed cache: the receiving app may read later.
     return 'shared';
   } catch (error) {
     throw new Error(`导出备份失败。${message(error)}`);
@@ -152,7 +154,8 @@ export async function pickBackup(): Promise<AppData | null> {
     const result = await picker.getDocumentAsync({
       type: 'application/json',
       multiple: false,
-      copyToCacheDirectory: true,
+      // Android grants access to the selected content URI; Expo Go's picker cache is outside the experience sandbox.
+      copyToCacheDirectory: Platform.OS !== 'android',
     });
     if (result.canceled) return null;
     const asset = result.assets[0];
@@ -164,12 +167,10 @@ export async function pickBackup(): Promise<AppData | null> {
       checkFileSize(file.size);
       return parseBackup(await file.text());
     } finally {
-      if (file.uri.startsWith(Paths.cache.uri) && file.exists) {
-        try {
-          file.delete();
-        } catch {
-          // Import remains read-only with respect to the app's saved habit data.
-        }
+      try {
+        if (file.uri.startsWith(Paths.cache.uri) && file.exists) file.delete();
+      } catch (cleanupError) {
+        console.warn('清理导入备份缓存失败，临时文件可能仍保留在设备中。', cleanupError);
       }
     }
   } catch (error) {

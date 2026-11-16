@@ -1,0 +1,25 @@
+appId: ${APP_ID}
+---
+- runFlow: export-open.yaml
+- assertVisible: "Sharing 1 file"
+- assertVisible: "little-stars-.*\\.json"
+- takeScreenshot: android-system-share
+- back
+- tapOn: "今日计划"
+- scrollUntilVisible:
+    element: "(取消)?完成Native QA Task"
+    direction: DOWN
+- tapOn:
+    text: "完成Native QA Task"
+    optional: true
+- assertVisible: "取消完成Native QA Task"
+- runFlow: import-open.yaml
+- tapOn: "Show roots"
+- tapOn:
+    text: "Downloads"
+    id: "android:id/title"
+- extendedWaitUntil:
+    visible: "ipad-native-backup.json"
+    timeout: 30000
+- tapOn: "ipad-native-backup.json"
+- runFlow: import-confirm.yaml

@@ -1,11 +1,13 @@
 import React, { type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -14,7 +16,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { theme } from '../theme';
 
 export type IconName = ComponentProps<typeof Feather>['name'];
@@ -71,6 +73,7 @@ export function Field({ label, value, onChangeText, placeholder, keyboardType, m
   return <View style={styles.field}>
     <Txt weight="600" size={13}>{label}</Txt>
     <TextInput
+      testID={`field-${label}`}
       accessibilityLabel={label}
       style={styles.input}
       placeholderTextColor={theme.subtle}
@@ -82,6 +85,26 @@ export function Field({ label, value, onChangeText, placeholder, keyboardType, m
       secureTextEntry={secureTextEntry}
       autoCapitalize="none"
       autoCorrect={false}
+    />
+  </View>;
+}
+
+export function Toggle({ label, hint, value, onValueChange, disabled, testID }: {
+  label: string; hint?: string; value: boolean; onValueChange: (value: boolean) => void; disabled?: boolean; testID?: string;
+}) {
+  return <View style={styles.toggleTarget} testID={testID ? `${testID}-target` : undefined}>
+    <Switch
+      testID={testID}
+      value={value}
+      onValueChange={onValueChange}
+      disabled={disabled}
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      trackColor={{ false: '#DDE0EA', true: theme.purple }}
+      thumbColor={theme.surface}
+      ios_backgroundColor="#DDE0EA"
+      hitSlop={{ top: 7, bottom: 7 }}
+      style={styles.toggle}
     />
   </View>;
 }
@@ -100,22 +123,22 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
-export function Sheet({ title, subtitle, children, onClose, wide }: {
-  title: string; subtitle?: string; children: ReactNode; onClose: () => void; wide?: boolean;
+export function Sheet({ title, subtitle, children, onClose, wide, reducedMotion = false }: {
+  title: string; subtitle?: string; children: ReactNode; onClose: () => void; wide?: boolean; reducedMotion?: boolean;
 }) {
-  return <Modal transparent animationType="fade" visible onRequestClose={onClose}>
-    <View style={styles.overlay}>
+  return <Modal transparent animationType={reducedMotion ? 'none' : 'fade'} visible onRequestClose={onClose}>
+    <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
       <Pressable accessibilityLabel="关闭弹窗" onPress={onClose} style={StyleSheet.absoluteFill} />
       <View accessibilityViewIsModal style={[styles.sheet, { maxWidth: wide ? 740 : 520 }]}>
         <View style={styles.sheetHeader}>
           <View style={{ flex: 1 }}><Txt size={21} weight="800">{title}</Txt>{subtitle && <Txt size={12} color={theme.muted} style={{ marginTop: 4 }}>{subtitle}</Txt>}</View>
           <IconButton icon="x" label="关闭" onPress={onClose} />
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 26, paddingTop: 4 }} showsVerticalScrollIndicator={false}>
+        <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 26, paddingTop: 4 }} showsVerticalScrollIndicator={false}>
           {children}
         </ScrollView>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   </Modal>;
 }
 
@@ -128,7 +151,7 @@ export function EmptyState({ emoji, title, description, children }: { emoji: str
   </View>;
 }
 
-export function Loading({ label = '正在打开你的星星世界…' }: { label?: string }) {
+export function Loading({ label = '正在打开你的成长小世界…' }: { label?: string }) {
   return <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 20, backgroundColor: theme.bg }}>
     <Txt size={48}>🌟</Txt><ActivityIndicator color={theme.purple} /><Txt color={theme.muted}>{label}</Txt>
   </View>;
@@ -151,6 +174,8 @@ const styles = StyleSheet.create({
   chip: { paddingHorizontal: 14, minHeight: 42, justifyContent: 'center', borderRadius: 12, borderWidth: 1 },
   field: { gap: 8 },
   input: { minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: '#E4E5EF', paddingHorizontal: 14, paddingVertical: 11, color: theme.ink, fontSize: 14, fontFamily: theme.font, backgroundColor: '#FCFCFE', ...Platform.select({ web: { outlineColor: theme.purple } }) },
+  toggleTarget: { minWidth: 52, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  toggle: { alignSelf: 'center' },
   overlay: { flex: 1, backgroundColor: 'rgba(32, 35, 57, 0.35)', justifyContent: 'center', alignItems: 'center', padding: 20 },
   sheet: { width: '100%', maxHeight: '90%', backgroundColor: 'white', borderRadius: 26, overflow: 'hidden' },
   sheetHeader: { padding: 26, flexDirection: 'row', alignItems: 'center', gap: 12 },

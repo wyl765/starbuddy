@@ -1,0 +1,105 @@
+appId: ${APP_ID}
+---
+- tapOn:
+    text: "锁定家长模式"
+    optional: true
+- tapOn: "家长设置"
+- tapOn:
+    text: "我是家长，确认进入"
+    optional: true
+- tapOn: "添加任务"
+- tapOn:
+    id: "field-任务名称"
+- inputText: "Native QA Task"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "field-计划时长（分钟）"
+    direction: DOWN
+- tapOn:
+    id: "field-计划时长（分钟）"
+- eraseText: 3
+- inputText: "0"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "task-required-switch"
+    direction: DOWN
+- tapOn:
+    id: "task-required-switch"
+- scrollUntilVisible:
+    element: "保存"
+    direction: DOWN
+- tapOn: "保存"
+- scrollUntilVisible:
+    element: "管理Native QA Task"
+    direction: DOWN
+- tapOn: "管理Native QA Task"
+- scrollUntilVisible:
+    element: "归档这项任务"
+    direction: DOWN
+- tapOn: "归档这项任务"
+- tapOn: "确认归档"
+- scrollUntilVisible:
+    element: "📖 Native QA Task"
+    direction: DOWN
+- tapOn: "📖 Native QA Task"
+- scrollUntilVisible:
+    element: "恢复任务"
+    direction: DOWN
+- tapOn: "恢复任务"
+- assertVisible: "管理Native QA Task"
+- takeScreenshot: native-task-restored
+- scrollUntilVisible:
+    element: "调整规则"
+    direction: DOWN
+- tapOn: "调整规则"
+- scrollUntilVisible:
+    element:
+      id: "penalty-enabled-switch"
+    direction: DOWN
+- tapOn:
+    id: "penalty-enabled-switch"
+- scrollUntilVisible:
+    element: "保存"
+    direction: DOWN
+- tapOn: "保存"
+- assertVisible: "每连续 2 个未完成日，扣 1 颗星"
+- tapOn: "今日计划"
+- scrollUntilVisible:
+    element: "请个假，休息一下 →"
+    direction: DOWN
+- tapOn: "请个假，休息一下 →"
+- tapOn:
+    text: "我是家长，确认进入"
+    optional: true
+- tapOn: "生病了，好好休息"
+- tapOn: "确认休息"
+- tapOn: "今日计划"
+- scrollUntilVisible:
+    element: "0 / 2"
+    direction: DOWN
+- assertVisible: "0 / 2"
+- takeScreenshot: native-rest-day
+- tapOn: "今日计划"
+- scrollUntilVisible:
+    element: "管理休息日 →"
+    direction: DOWN
+- tapOn: "管理休息日 →"
+- tapOn: "取消请假"
+- tapOn: "今日计划"
+- scrollUntilVisible:
+    element: "1 / 2"
+    direction: DOWN
+- assertVisible: "1 / 2"
+- takeScreenshot: native-rest-cancelled
+- tapOn: "今日计划"
+- scrollUntilVisible:
+    element: "为练习钢琴请假"
+    direction: DOWN
+- tapOn: "为练习钢琴请假"
+- assertVisible: "取消练习钢琴请假"
+- tapOn: "取消练习钢琴请假"
+- tapOn: "完成练习钢琴"
+- assertVisible: "取消完成练习钢琴"
+- takeScreenshot: native-single-task-exemption

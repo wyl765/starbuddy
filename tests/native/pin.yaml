@@ -1,0 +1,86 @@
+appId: ${APP_ID}
+---
+- stopApp
+- launchApp:
+    clearState: false
+- openLink: ${APP_URL}
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "今日小任务"
+    timeout: 60000
+- tapOn: "家长设置"
+- tapOn:
+    text: "我是家长，确认进入"
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "field-家长密码"
+    commands:
+      - tapOn:
+          id: "field-家长密码"
+      - inputText: "1234"
+      - runFlow: dismiss-keyboard.yaml
+      - tapOn: "解锁家长模式"
+- scrollUntilVisible:
+    element: "(设置|修改)家长密码"
+    direction: DOWN
+- tapOn: "(设置|修改)家长密码"
+- tapOn:
+    id: "field-新密码"
+- inputText: "1234"
+- runFlow: dismiss-keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "field-再次输入密码"
+    direction: DOWN
+- tapOn:
+    id: "field-再次输入密码"
+- inputText: "1234"
+- runFlow: dismiss-keyboard.yaml
+- scrollUntilVisible:
+    element: "保存家长密码"
+    direction: DOWN
+- tapOn: "保存家长密码"
+- assertVisible: "修改家长密码"
+- scrollUntilVisible:
+    element: "回到孩子模式"
+    direction: UP
+- tapOn: "回到孩子模式"
+- tapOn: "家长设置"
+- tapOn:
+    id: "field-家长密码"
+- inputText: "9999"
+- runFlow: dismiss-keyboard.yaml
+- tapOn: "解锁家长模式"
+- assertVisible: "密码不正确，请再试一次。"
+- takeScreenshot: native-wrong-pin
+- tapOn:
+    id: "field-家长密码"
+- eraseText: 6
+- inputText: "1234"
+- runFlow: dismiss-keyboard.yaml
+- tapOn: "解锁家长模式"
+- assertVisible: "添加任务"
+- stopApp
+- launchApp:
+    clearState: false
+- openLink: ${APP_URL}
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "今日小任务"
+    timeout: 60000
+- tapOn: "家长设置"
+- assertVisible:
+    id: "field-家长密码"
+- tapOn:
+    id: "field-家长密码"
+- inputText: "1234"
+- runFlow: dismiss-keyboard.yaml
+- tapOn: "解锁家长模式"
+- assertVisible: "添加任务"
+- takeScreenshot: native-pin-persisted

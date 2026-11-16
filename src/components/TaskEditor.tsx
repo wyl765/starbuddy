@@ -1,12 +1,14 @@
 import React, { useRef, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { createId } from '../engine';
 import { taskMeta, theme } from '../theme';
-import type { Task, TaskIcon } from '../types';
-import { Button, Chip, Field, Txt } from './ui';
+import type { CollectionTheme, Task, TaskIcon } from '../types';
+import { collections } from '../collections';
+import { Button, Chip, Field, Toggle, Txt } from './ui';
 
 type Props = {
   task: Task | null;
+  collection: CollectionTheme;
   onSave: (task: Task) => Promise<void>;
   onClose: () => void;
 };
@@ -34,7 +36,8 @@ export default function TaskEditor(props: Props) {
   return <TaskForm key={props.task?.id ?? 'new-task'} {...props} />;
 }
 
-function TaskForm({ task, onSave, onClose }: Props) {
+function TaskForm({ task, collection, onSave, onClose }: Props) {
+  const collectible = collections[collection];
   const [title, setTitle] = useState(task?.title ?? '');
   const [note, setNote] = useState(task?.note ?? '');
   const [icon, setIcon] = useState<TaskIcon>(task?.icon ?? 'book');
@@ -47,7 +50,6 @@ function TaskForm({ task, onSave, onClose }: Props) {
   const [confirmArchive, setConfirmArchive] = useState(false);
   const savingRef = useRef(false);
   const newId = useRef<string | null>(null);
-  const meta = taskMeta[icon];
 
   function clearError(field: keyof Errors) {
     setErrors(current => ({ ...current, [field]: undefined }));
@@ -64,6 +66,16 @@ function TaskForm({ task, onSave, onClose }: Props) {
     if (savingRef.current) return;
     setWeekdays(ALL_DAYS.filter(day => days.includes(day)));
     clearError('weekdays');
+  }
+
+  function cancel() {
+    if (savingRef.current) return;
+    if (confirmArchive) {
+      setConfirmArchive(false);
+      setMessage(null);
+    } else {
+      onClose();
+    }
   }
 
   async function persist(value: Task) {
@@ -93,7 +105,7 @@ function TaskForm({ task, onSave, onClose }: Props) {
     else if (title.trim().length > 30) nextErrors.title = '任务名称最多 30 个字。';
     if (note.length > 100) nextErrors.note = '任务说明最多 100 个字。';
     if (!/^\d+$/.test(minutes.trim()) || !Number.isInteger(duration) || duration > 240) {
-      nextErrors.minutes = '请输入 0～240 的整数；填 0 表示不使用计时器。';
+      nextErrors.minutes = '请输入 0～240 的整数；填 0 表示不设置时长目标。';
     }
     if (!ALL_DAYS.some(day => weekdays.includes(day))) {
       nextErrors.weekdays = '至少选择一天，让小习惯有个约定。';
@@ -118,33 +130,28 @@ function TaskForm({ task, onSave, onClose }: Props) {
 
   return (
     <View style={styles.root}>
-      <View style={styles.heading}>
-        <View style={[styles.heroIcon, { backgroundColor: confirmArchive ? theme.purpleLight : meta.bg }]}>
-          <Txt size={27}>{confirmArchive ? '🌱' : meta.emoji}</Txt>
-        </View>
-        <View style={styles.headingText}>
-          <Txt size={21} weight="800">{confirmArchive ? '把这项任务收起来？' : task ? '编辑小任务' : '添加小任务'}</Txt>
-          <Txt size={13} color={theme.muted} style={styles.subtitle}>
-            {confirmArchive ? '习惯可以调整，努力不会被删除。' : '从一件小事开始，慢慢养成好习惯。'}
-          </Txt>
-        </View>
-      </View>
-
       {confirmArchive && task ? (
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.form} showsVerticalScrollIndicator={false}>
+        <View style={styles.form}>
+          <View style={styles.heading}>
+            <View style={styles.heroIcon}><Txt size={27}>🌱</Txt></View>
+            <View style={styles.headingText}>
+              <Txt size={18} weight="800">把这项任务收起来？</Txt>
+              <Txt size={13} color={theme.muted} style={styles.subtitle}>习惯可以调整，努力不会被删除。</Txt>
+            </View>
+          </View>
           <View style={styles.archiveCard}>
             <Txt size={17} weight="700">{task.title}</Txt>
             <Txt size={14} color={theme.muted} style={styles.bodyText}>
-              归档后，这项任务会从今天和之后的任务清单中移除。过去的打卡、星星和成长记录都会保留。
+              归档后，这项任务会从今天和之后的任务清单中移除。过去的打卡、{collectible.name}和成长记录都会保留。
             </Txt>
             <Txt size={12} color={theme.muted} style={styles.bodyText}>
               这次只进行归档，不会保存尚未提交的编辑内容。
             </Txt>
           </View>
-        </ScrollView>
+        </View>
       ) : (
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View pointerEvents={saving ? 'none' : 'auto'} style={[styles.form, saving && styles.busy]}>
+            <Txt size={13} color={theme.muted}>从一件小事开始，慢慢养成好习惯。</Txt>
             <View style={styles.fieldGroup}>
               <Field label="任务名称" value={title} onChangeText={value => updateField('title', value)} placeholder="例如：每天阅读一本绘本" maxLength={30} />
               <InlineError message={errors.title} />
@@ -168,7 +175,7 @@ function TaskForm({ task, onSave, onClose }: Props) {
                       accessibilityRole="radio"
                       accessibilityLabel={`${item.label}图标`}
                       accessibilityState={{ checked: selected, disabled: saving }}
-                      onPress={() => setIcon(value)}
+                      onPress={() => { if (!savingRef.current) setIcon(value); }}
                       style={({ pressed }) => [styles.iconOption, { backgroundColor: item.bg }, selected && styles.iconSelected, pressed && styles.pressed]}
                     >
                       {selected && <View style={styles.selectionMark}><Txt size={10} color={theme.surface} weight="800">✓</Txt></View>}
@@ -181,9 +188,9 @@ function TaskForm({ task, onSave, onClose }: Props) {
             </View>
 
             <View style={styles.fieldGroup}>
-              <Field label="专注时长（分钟）" value={minutes} onChangeText={value => updateField('minutes', value)} placeholder="0～240" keyboardType="number-pad" />
+              <Field label="计划时长（分钟）" value={minutes} onChangeText={value => updateField('minutes', value)} placeholder="0～240" keyboardType="number-pad" />
               <InlineError message={errors.minutes} />
-              <Txt size={12} color={theme.muted}>设为 0 就不计时，让孩子按自己的节奏完成。</Txt>
+              <Txt size={12} color={theme.muted}>设为 0 表示不设置时长目标。时长为计划参考，完成后手动打卡。</Txt>
             </View>
 
             <View style={styles.section}>
@@ -192,26 +199,41 @@ function TaskForm({ task, onSave, onClose }: Props) {
                 <Txt size={12} color={theme.muted}>可多选</Txt>
               </View>
               <View style={styles.presets}>
-                {PRESETS.map(preset => (
-                  <Chip key={preset.label} label={preset.label} selected={weekdays.length === preset.days.length && preset.days.every(day => weekdays.includes(day))} onPress={() => selectDays(preset.days)} />
-                ))}
+                {PRESETS.map(preset => {
+                  const selected = weekdays.length === preset.days.length && preset.days.every(day => weekdays.includes(day));
+                  return (
+                    <Pressable
+                      key={preset.label}
+                      disabled={saving}
+                      onPress={() => selectDays(preset.days)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`选择${preset.label}`}
+                      accessibilityState={{ selected, disabled: saving }}
+                      style={styles.preset}
+                    >
+                      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Chip label={preset.label} selected={selected} /></View>
+                    </Pressable>
+                  );
+                })}
               </View>
               <View style={styles.weekdays}>
                 {WEEKDAYS.map(({ day, label }) => {
                   const selected = weekdays.includes(day);
                   return (
-                    <Pressable
-                      key={day}
-                      accessibilityRole="checkbox"
-                      accessibilityLabel={label}
-                      accessibilityState={{ checked: selected, disabled: saving }}
-                      disabled={saving}
-                      onPress={() => selectDays(selected ? weekdays.filter(value => value !== day) : [...weekdays, day])}
-                      style={({ pressed }) => [styles.day, selected && styles.daySelected, pressed && styles.pressed]}
-                    >
-                      <Txt size={13} weight={selected ? '700' : '500'} color={selected ? theme.purpleDark : theme.muted}>{label}</Txt>
-                      <Txt size={11} color={selected ? theme.purple : theme.subtle}>{selected ? '✓' : '·'}</Txt>
-                    </Pressable>
+                    <View key={day} style={styles.dayCell}>
+                      <Pressable
+                        accessibilityRole="checkbox"
+                        accessibilityLabel={label}
+                        aria-checked={selected}
+                        accessibilityState={{ disabled: saving }}
+                        disabled={saving}
+                        onPress={() => selectDays(selected ? weekdays.filter(value => value !== day) : [...weekdays, day])}
+                        style={({ pressed }) => [styles.day, selected && styles.daySelected, pressed && styles.pressed]}
+                      >
+                        <Txt size={13} weight={selected ? '700' : '500'} color={selected ? theme.purpleDark : theme.muted}>{label}</Txt>
+                        <Txt size={11} color={selected ? theme.purple : theme.subtle}>{selected ? '✓' : '·'}</Txt>
+                      </Pressable>
+                    </View>
                   );
                 })}
               </View>
@@ -222,48 +244,55 @@ function TaskForm({ task, onSave, onClose }: Props) {
               <View style={styles.switchRow}>
                 <View style={styles.switchText}>
                   <Txt size={14} weight="700">设为必做任务</Txt>
-                  <Txt size={12} color={theme.muted} style={styles.bodyText}>完成当天全部必做任务，获得 1 颗星。</Txt>
+                  <Txt size={12} color={theme.muted} style={styles.bodyText}>完成当天全部必做任务，获得 1 {collectible.unit}{collectible.name}。</Txt>
                 </View>
-                <Switch
+                <Toggle
+                  testID="task-required-switch"
                   value={required}
                   onValueChange={value => { if (!savingRef.current) setRequired(value); }}
                   disabled={saving}
-                  accessibilityLabel="设为必做任务"
-                  accessibilityHint="关闭后成为选做任务，不影响当天的基础星星。"
-                  trackColor={{ false: '#DDE0EA', true: theme.purple }}
-                  thumbColor={theme.surface}
-                  ios_backgroundColor="#DDE0EA"
-                  style={styles.switch}
+                  label="设为必做任务"
+                  hint={`关闭后成为选做任务，不影响当天的基础${collectible.name}。`}
                 />
               </View>
               <Txt size={12} color={theme.purpleDark}>
-                {required ? '这项任务会计入当天的必做清单。' : '选做任务不影响当天的基础星星，也不会因未完成而扣星。'}
+                {required ? '这项任务会计入当天的必做清单。' : `选做任务不影响当天的基础${collectible.name}，也不会因未完成而${collectible.deduct}。`}
               </Txt>
             </View>
 
             <View style={styles.notice}>
               <Txt size={12} color={theme.muted} style={styles.bodyText}>
-                保存后会更新今天和之后的任务；过去的任务与打卡记录不会改变。
+                {task?.archived
+                  ? '任务已归档，历史记录仍保留。恢复会重新启用已保存的任务，不包含未保存的编辑。'
+                  : '保存后会更新今天和之后的任务；过去的任务与打卡记录不会改变。'}
               </Txt>
             </View>
 
             {task && (
               <Button
-                label={task.archived ? '任务已归档，历史记录仍保留' : '归档这项任务'}
-                variant="ghost"
-                icon="archive"
-                disabled={saving || task.archived}
-                onPress={() => { Keyboard.dismiss(); setMessage(null); setConfirmArchive(true); }}
+                label={task.archived ? '恢复任务' : '归档这项任务'}
+                variant={task.archived ? 'secondary' : 'ghost'}
+                icon={task.archived ? 'rotate-ccw' : 'archive'}
+                disabled={saving}
+                onPress={() => {
+                  if (savingRef.current) return;
+                  if (task.archived) {
+                    void persist({ ...task, archived: false });
+                  } else {
+                    Keyboard.dismiss();
+                    setMessage(null);
+                    setConfirmArchive(true);
+                  }
+                }}
                 style={styles.archiveButton}
               />
             )}
           </View>
-        </ScrollView>
       )}
 
       {message && <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorBanner}><Txt size={13} color={theme.red}>{message}</Txt></View>}
       <View style={styles.footer}>
-        <Button label={confirmArchive ? '继续编辑' : '取消'} variant="ghost" disabled={saving} onPress={() => { if (confirmArchive) { setConfirmArchive(false); setMessage(null); } else onClose(); }} style={styles.cancelButton} />
+        <Button label={confirmArchive ? '继续编辑' : '取消'} variant="ghost" disabled={saving} onPress={cancel} style={styles.cancelButton} />
         <Button
           label={saving ? (confirmArchive ? '归档中…' : '保存中…') : confirmArchive ? '确认归档' : '保存'}
           variant={confirmArchive ? 'danger' : 'primary'}
@@ -282,12 +311,11 @@ function InlineError({ message }: { message?: string }) {
 }
 
 const styles = StyleSheet.create({
-  root: { width: '100%', maxHeight: '100%', flexShrink: 1, gap: 18 },
+  root: { width: '100%', gap: 18 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 13 },
-  heroIcon: { width: 58, height: 58, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  heroIcon: { width: 58, height: 58, borderRadius: 20, backgroundColor: theme.purpleLight, alignItems: 'center', justifyContent: 'center' },
   headingText: { flex: 1 },
   subtitle: { marginTop: 5, lineHeight: 20 },
-  scroll: { flexGrow: 0, flexShrink: 1 },
   form: { gap: 20, paddingBottom: 2 },
   fieldGroup: { gap: 7 },
   section: { gap: 11 },
@@ -297,13 +325,14 @@ const styles = StyleSheet.create({
   iconSelected: { borderColor: theme.purple },
   selectionMark: { position: 'absolute', right: 4, top: 4, width: 16, height: 16, borderRadius: 8, backgroundColor: theme.purple, alignItems: 'center', justifyContent: 'center' },
   presets: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  weekdays: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  day: { flex: 1, flexBasis: 44, minWidth: 44, minHeight: 56, borderRadius: 14, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.bg, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  preset: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
+  weekdays: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, marginHorizontal: -3 },
+  dayCell: { width: '25%', paddingHorizontal: 3 },
+  day: { minHeight: 56, borderRadius: 14, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.bg, alignItems: 'center', justifyContent: 'center', gap: 2 },
   daySelected: { borderColor: theme.purple, backgroundColor: theme.purpleLight },
   requiredCard: { padding: 16, borderRadius: 18, backgroundColor: theme.purpleLight, gap: 10 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   switchText: { flex: 1 },
-  switch: { minWidth: 52, minHeight: 44 },
   bodyText: { lineHeight: 21, marginTop: 4 },
   notice: { paddingHorizontal: 2 },
   archiveButton: { minHeight: 44, alignSelf: 'flex-start' },

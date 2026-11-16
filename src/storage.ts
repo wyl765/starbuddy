@@ -4,6 +4,7 @@ import { MAX_BACKUP_BYTES, validateData } from './validation';
 
 export const STORAGE_KEY = '@little-stars/data/v1';
 export const RECOVERY_STORAGE_KEY = '@little-stars/recovery/v1';
+export const CORRUPT_STORAGE_KEY = '@little-stars/corrupt/v1';
 
 let saveQueue: Promise<void> = Promise.resolve();
 
@@ -43,6 +44,7 @@ export async function readRecoveryBackup(): Promise<AppData | null> {
   return text === null ? null : decode(text, '恢复备份');
 }
 
+/** The caller must confirm imported or recovered data before saving a replacement. */
 export async function saveData(data: AppData): Promise<void> {
   // Capture now: edits made while an earlier save is pending cannot change this save.
   const serialized = JSON.stringify(validateData(data));
@@ -51,8 +53,16 @@ export async function saveData(data: AppData): Promise<void> {
     try {
       previous = await AsyncStorage.getItem(STORAGE_KEY);
       if (previous !== null) {
-        const validPrevious = JSON.stringify(decode(previous, '本地数据'));
-        await AsyncStorage.setItem(RECOVERY_STORAGE_KEY, validPrevious);
+        let validPrevious: AppData | null = null;
+        try {
+          validPrevious = decode(previous, '本地数据');
+        } catch {
+          // A confirmed recovery preserves the corrupt source and last valid recovery separately.
+          await AsyncStorage.setItem(CORRUPT_STORAGE_KEY, previous);
+        }
+        if (validPrevious !== null) {
+          await AsyncStorage.setItem(RECOVERY_STORAGE_KEY, JSON.stringify(validPrevious));
+        }
       }
     } catch (error) {
       throw new Error(`保存失败，未替换已有数据。${message(error)}`);
@@ -75,4 +85,9 @@ export async function saveData(data: AppData): Promise<void> {
   });
   saveQueue = operation.catch(() => undefined);
   return operation;
+}
+
+/** Call only after the user confirms an import or recovery replacement. */
+export async function restoreData(data: AppData): Promise<void> {
+  return saveData(data);
 }

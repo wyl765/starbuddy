@@ -1,0 +1,12 @@
+appId: ${APP_ID}
+---
+- tapOn: "家长设置"
+- tapOn:
+    text: "我是家长，确认进入"
+    optional: true
+- scrollUntilVisible:
+    element: "从备份导入"
+    direction: DOWN
+- tapOn: "从备份导入"
+- waitForAnimationToEnd
+- takeScreenshot: native-import-picker

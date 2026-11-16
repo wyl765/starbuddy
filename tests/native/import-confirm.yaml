@@ -1,0 +1,36 @@
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible: "确认导入备份"
+    timeout: 30000
+- takeScreenshot: native-import-confirmation
+- tapOn: "确认替换并导入"
+- extendedWaitUntil:
+    visible: "备份已导入，欢迎继续记录成长。"
+    timeout: 30000
+- tapOn: "今日计划"
+- scrollUntilVisible:
+    element: "完成Native QA Task"
+    direction: DOWN
+- assertVisible: "完成Native QA Task"
+- tapOn: "今日计划"
+- scrollUntilVisible:
+    element: "1 / 2"
+    direction: DOWN
+- assertVisible: "1 / 2"
+- takeScreenshot: native-import-complete
+- stopApp
+- launchApp:
+    clearState: false
+- openLink: ${APP_URL}
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "今日小任务"
+    timeout: 60000
+- scrollUntilVisible:
+    element: "1 / 2"
+    direction: DOWN
+- assertVisible: "1 / 2"
+- takeScreenshot: native-import-persisted

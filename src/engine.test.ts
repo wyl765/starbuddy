@@ -1,0 +1,189 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { addDays, createInitialData, getProgress, getToday, reconcile, redeemReward, refundRedemption, saveReward, saveTask, setBonus, setRestDay, setTaskExcused, summarizeDay, toggleTask } from './engine';
+import type { AppData } from './types';
+import { taskCompletion } from './completion';
+import { collectionThemes, defaultExperience, getCollection, getExperience } from './collections';
+
+const date = '2026-10-20';
+function complete(data: AppData, day = date, today = day) {
+  let next = reconcile(data, today);
+  for (const task of next.days[day].tasks.filter((t) => t.required)) {
+    if (!next.days[day].completedIds.includes(task.id)) next = toggleTask(next, day, task.id, today);
+  }
+  return next;
+}
+test('starts with real tasks but no invented progress', () => {
+  const data = createInitialData('小星', date);
+  assert.equal(data.childName, '小星');
+  assert.equal(getProgress(data, date).balance, 0);
+  assert.equal(data.tasks.length, 4);
+});
+test('task feedback distinguishes a small check-in from the first daily earning and survives undo/reload', () => {
+  let data = createInitialData('小星', date);
+  for (const [index, task] of data.tasks.entries()) {
+    const next = toggleTask(data, date, task.id, date);
+    assert.deepEqual(taskCompletion(data, next, date, task.id, date), { date, taskId: task.id, daily: index === 3 });
+    data = next;
+  }
+  assert.equal(data.days[date].celebratedDaily, true);
+  assert.equal(getProgress(data, date).balance, 1);
+  const undone = toggleTask(data, date, 'reading', date);
+  assert.equal(taskCompletion(data, undone, date, 'reading', date), null);
+  const reloaded = structuredClone(undone);
+  const redone = toggleTask(reloaded, date, 'reading', date);
+  assert.equal(taskCompletion(reloaded, redone, date, 'reading', date)?.daily, false);
+  assert.equal(getProgress(redone, date).balance, 1);
+  assert.equal(taskCompletion(redone, redone, date, 'reading', date), null);
+});
+test('backfills, optional tasks, rest restoration and legacy earnings cannot manufacture daily celebrations', () => {
+  const initial = createInitialData('小星', date);
+  const tomorrow = addDays(date, 1);
+  const backfill = toggleTask(initial, date, 'reading', tomorrow);
+  assert.equal(taskCompletion(initial, backfill, date, 'reading', tomorrow), null);
+  const optional = saveTask(initial, { ...initial.tasks[0], required: false }, date);
+  const checked = toggleTask(optional, date, 'reading', date);
+  assert.equal(taskCompletion(optional, checked, date, 'reading', date)?.daily, false);
+  assert.equal(getProgress(checked, date).balance, 0);
+  const legacy = complete(initial);
+  delete legacy.days[date].celebratedDaily;
+  const rested = setRestDay(legacy, date, '休息', date);
+  assert.equal(rested.days[date].celebratedDaily, true);
+  const restored = setRestDay(rested, date, null, date);
+  const undone = toggleTask(restored, date, 'reading', date);
+  assert.equal(taskCompletion(undone, toggleTask(undone, date, 'reading', date), date, 'reading', date)?.daily, false);
+  let nextDay = reconcile(restored, tomorrow);
+  for (const task of nextDay.tasks.slice(0, 3)) nextDay = toggleTask(nextDay, tomorrow, task.id, tomorrow);
+  const final = toggleTask(nextDay, tomorrow, nextDay.tasks[3].id, tomorrow);
+  assert.equal(taskCompletion(nextDay, final, tomorrow, nextDay.tasks[3].id, tomorrow)?.daily, true);
+});
+test('changing collection themes leaves every earning, penalty, redemption and refund unchanged', () => {
+  let data = reconcile(penaltyData(), '2026-10-23');
+  data = saveReward(data, { ...data.rewards[0], cost: 1 });
+  data = redeemReward(data, data.rewards[0].id, '2026-10-23');
+  data = refundRedemption(data, data.redemptions[0].id, '2026-10-23');
+  const progress = getProgress(data, '2026-10-23');
+  for (const collection of collectionThemes) {
+    const changed = { ...data, settings: { ...data.settings, experience: { ...defaultExperience, collection } } };
+    assert.deepEqual(getProgress(changed, '2026-10-23'), progress);
+    assert.deepEqual(changed.days, data.days);
+    assert.deepEqual(changed.redemptions, data.redemptions);
+    assert.equal(getExperience(changed).collection, collection);
+    assert.ok(getCollection(changed).name);
+  }
+});
+test('initial data requires a nickname and trims surrounding whitespace', () => {
+  assert.equal(createInitialData('  小豆  ', date).childName, '小豆');
+  assert.equal(createInitialData('星'.repeat(20), date).childName.length, 20);
+  assert.throws(() => createInitialData('', date), /请填写/);
+  assert.throws(() => createInitialData(' \n ', date), /请填写/);
+  assert.throws(() => createInitialData('星'.repeat(21), date), /最多 20/);
+});
+test('all required earns exactly one; repeated bonus and reconcile never exceeds two', () => {
+  let data = complete(createInitialData('小星', date));
+  data = setBonus(data, date, '主动帮忙', date);
+  data = setBonus(data, date, '认真练习', date);
+  data = reconcile(reconcile(data, date), date);
+  assert.equal(getProgress(data, date).balance, 2);
+  assert.equal(summarizeDay(data.days[date], date).earned, 2);
+  assert.equal(getProgress(toggleTask(data, date, 'reading', date), date).balance, 1);
+});
+test('bonus can recognize effort independently, cannot be empty', () => {
+  const data = setBonus(createInitialData('小星', date), date, '努力尝试', date);
+  assert.equal(getProgress(data, date).balance, 1);
+  assert.throws(() => setBonus(data, date, '   ', date));
+});
+test('optional tasks and partial exemptions do not block base; all excused never earns', () => {
+  let data = createInitialData('小星', date);
+  data = saveTask(data, { ...data.tasks[3], required: false }, date);
+  data = setTaskExcused(data, date, 'piano', true, date);
+  data = toggleTask(toggleTask(data, date, 'reading', date), date, 'english', date);
+  assert.equal(getProgress(data, date).balance, 1);
+  for (const task of data.days[date].tasks.filter((t) => t.required)) data = setTaskExcused(data, date, task.id, true, date);
+  assert.equal(getProgress(data, date).balance, 0);
+  assert.equal(summarizeDay(data.days[date], date).status, 'rest');
+});
+test('rest clears bonus, preserves checks, blocks checkins, restores base on un-rest', () => {
+  let data = setBonus(complete(createInitialData('小星', date)), date, '帮忙', date);
+  data = setRestDay(data, date, '生病', date);
+  assert.equal(getProgress(data, date).balance, 0);
+  assert.equal(data.days[date].completedIds.length, 4);
+  assert.throws(() => toggleTask(data, date, 'reading', date));
+  assert.throws(() => setBonus(data, date, '帮忙', date));
+  data = setRestDay(data, date, null, date);
+  assert.equal(getProgress(data, date).balance, 1);
+});
+function penaltyData() {
+  let data = createInitialData('小星', date);
+  data = { ...data, settings: { ...data.settings, penalty: { enabled: true, afterDays: 2, stars: 1 } } };
+  return setBonus(complete(data), date, '帮忙', date);
+}
+test('every second consecutive missed past day deducts once; today never penalized', () => {
+  let data = reconcile(penaltyData(), '2026-10-22');
+  assert.equal(getProgress(data, '2026-10-22').balance, 2);
+  data = reconcile(data, '2026-10-23');
+  assert.equal(getProgress(data, '2026-10-23').balance, 1);
+  assert.equal(getProgress(reconcile(data, '2026-10-23'), '2026-10-23').balance, 1);
+  assert.equal(getProgress(reconcile(data, '2026-10-27'), '2026-10-27').balance, 0);
+});
+test('rest interrupts consecutive misses and retroactive correction recomputes', () => {
+  let data = reconcile(penaltyData(), '2026-10-24');
+  assert.equal(getProgress(data, '2026-10-24').totalPenalties, 1);
+  data = setRestDay(data, '2026-10-22', '生病', '2026-10-24');
+  assert.equal(getProgress(data, '2026-10-24').totalPenalties, 0);
+});
+test('task and rule edits preserve historical snapshots', () => {
+  let data = reconcile(createInitialData('小星', date), '2026-10-21');
+  const old = data.days[date];
+  data = saveTask(data, { ...data.tasks[0], title: '新名字', archived: true }, '2026-10-21');
+  assert.deepEqual(data.days[date], old);
+  assert.equal(data.days['2026-10-21'].tasks.length, 3);
+  data = { ...data, settings: { ...data.settings, penalty: { enabled: true, afterDays: 2, stars: 1 } } };
+  assert.equal(data.days['2026-10-21'].penaltyRule.enabled, false);
+  data = reconcile(data, '2026-10-22');
+  assert.equal(data.days['2026-10-22'].penaltyRule.enabled, true);
+});
+test('redeem atomic balance check, immutable cost snapshot, refund idempotence', () => {
+  let data = complete(createInitialData('小星', date));
+  data = saveReward(data, { ...data.rewards[0], cost: 1 });
+  data = redeemReward(data, data.rewards[0].id, date);
+  assert.equal(getProgress(data, date).balance, 0);
+  assert.throws(() => redeemReward(data, data.rewards[0].id, date));
+  assert.throws(() => toggleTask(data, date, 'reading', date), /撤销/);
+  data = saveReward(data, { ...data.rewards[0], cost: 10 });
+  assert.equal(data.redemptions[0].cost, 1);
+  data = refundRedemption(data, data.redemptions[0].id, date);
+  data = refundRedemption(data, data.redemptions[0].id, date);
+  assert.equal(getProgress(data, date).balance, 1);
+  assert.equal(getProgress(data, date).totalSpent, 0);
+  data = toggleTask(data, date, 'reading', date);
+  assert.equal(getProgress(data, date).balance, 0);
+});
+test('unscheduled days break missed sequence; required holidays do not grant stars', () => {
+  let data = penaltyData();
+  data = saveTask(data, { ...data.tasks[0], weekdays: [2] }, date);
+  for (const task of data.tasks.slice(1)) data = saveTask(data, { ...task, archived: true }, date);
+  data = reconcile(data, '2026-10-26');
+  assert.equal(getProgress(data, '2026-10-26').totalPenalties, 0);
+  assert.equal(summarizeDay(data.days['2026-10-21'], '2026-10-26').status, 'unscheduled');
+});
+test('calendar arithmetic handles month/year/leap/DST without UTC day loss', () => {
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(addDays('2024-02-28', 1), '2024-02-29');
+  assert.equal(addDays('2026-03-08', 1), '2026-03-09');
+  assert.equal(getToday(new Date(2026, 9, 20, 0, 1)), date);
+  assert.throws(() => addDays('2026-02-30', 1));
+  assert.throws(() => toggleTask(createInitialData('小星', date), '2026-10-21', 'reading', date));
+});
+test('later refund returns the full price without retroactively funding past penalties', () => {
+  let data = penaltyData();
+  data = saveReward(data, { ...data.rewards[0], cost: 2 });
+  data = redeemReward(data, data.rewards[0].id, date);
+  data = reconcile(data, '2026-10-23');
+  assert.equal(getProgress(data, '2026-10-23').balance, 0);
+  data = refundRedemption(data, data.redemptions[0].id, '2026-10-23');
+  const progress = getProgress(data, '2026-10-23');
+  assert.equal(progress.balance, 2);
+  assert.equal(progress.totalPenalties, 0);
+  assert.equal(progress.entries.find((entry) => entry.kind === 'refund')?.date, '2026-10-23');
+});

@@ -1,6 +1,16 @@
 export type LocalDate = string;
 export type TaskIcon = 'book' | 'piano' | 'english' | 'sport' | 'art' | 'chores' | 'sleep' | 'custom';
 export type RewardIcon = 'gift' | 'toy' | 'snack' | 'trip' | 'book' | 'heart';
+export type CollectionTheme = 'star' | 'flower' | 'dinosaur' | 'heart' | 'gem' | 'shell';
+export type Companion = 'star' | 'bunny' | 'dinosaur';
+
+export interface Experience {
+  collection: CollectionTheme;
+  // Legacy backups retain this field; the active companion follows collection.
+  companion?: Companion;
+  companionName: string;
+  reduceMotion: boolean;
+}
 
 export interface Task {
   id: string;
@@ -36,6 +46,7 @@ export interface DayRecord {
   restReason: string | null;
   bonusReason: string | null;
   penaltyRule: PenaltyRule;
+  celebratedDaily?: boolean;
 }
 
 export interface Reward {
@@ -56,6 +67,7 @@ export interface Redemption {
   date: LocalDate;
   createdAt: string;
   refunded: boolean;
+  refundedOn?: LocalDate;
 }
 
 export interface AppData {
@@ -70,6 +82,7 @@ export interface AppData {
     penalty: PenaltyRule;
     parentPinHash: string | null;
     goalRewardId: string | null;
+    experience?: Experience;
   };
 }
 

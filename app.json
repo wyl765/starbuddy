@@ -1,25 +1,34 @@
 {
   "expo": {
-    "name": "planner",
-    "slug": "planner",
+    "name": "星伴",
+    "slug": "little-steps",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "app.littlesteps.habits",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
+      "package": "app.littlesteps.habits",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#EEE9FA",
+        "foregroundImage": "./assets/icon.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": true
     },
     "web": {
-      "favicon": "./assets/favicon.png"
-    }
+      "favicon": "./assets/favicon.png",
+      "name": "星伴 · Little Steps",
+      "shortName": "星伴",
+      "themeColor": "#8070D9",
+      "backgroundColor": "#F6F7FB"
+    },
+    "plugins": ["expo-document-picker", "expo-sharing", "expo-font"],
+    "description": "陪伴每一个小小的成长。离线习惯打卡、星星奖励与心愿兑换。"
   }
 }

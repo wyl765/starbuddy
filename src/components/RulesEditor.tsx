@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { Keyboard, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Keyboard, StyleSheet, View } from 'react-native';
 import { theme } from '../theme';
 import type { AppData } from '../types';
-import { Button, Field, Txt } from './ui';
+import { Button, Field, Toggle, Txt } from './ui';
+import { getCollection } from '../collections';
 
 type Props = {
   data: AppData;
@@ -19,6 +20,7 @@ function integerInRange(value: string, minimum: number, maximum: number) {
 }
 
 export default function RulesEditor({ data, onSave, onClose }: Props) {
+  const collection = getCollection(data);
   const [childName, setChildName] = useState(data.childName);
   const [enabled, setEnabled] = useState(data.settings.penalty.enabled ?? false);
   const [afterDays, setAfterDays] = useState(String(data.settings.penalty.afterDays ?? 3));
@@ -83,16 +85,8 @@ export default function RulesEditor({ data, onSave, onClose }: Props) {
 
   return (
     <View style={styles.root}>
-      <View style={styles.heading}>
-        <View style={styles.heroIcon}><Txt size={28}>🌟</Txt></View>
-        <View style={styles.headingText}>
-          <Txt size={21} weight="800">一起约定成长规则</Txt>
-          <Txt size={13} color={theme.muted} style={styles.subtitle}>多一点鼓励，让每一步努力都被看见。</Txt>
-        </View>
-      </View>
-
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View pointerEvents={saving ? 'none' : 'auto'} style={[styles.form, saving && styles.busy]}>
+          <Txt size={13} color={theme.muted}>多一点鼓励，让每一步努力都被看见。</Txt>
           <View style={styles.fieldGroup}>
             <Field label="孩子的名字或昵称" value={childName} onChangeText={value => updateField('childName', value)} placeholder="怎样称呼这位小小成长家？" maxLength={20} />
             <InlineError message={errors.childName} />
@@ -101,15 +95,15 @@ export default function RulesEditor({ data, onSave, onClose }: Props) {
 
           <View style={styles.section}>
             <View style={styles.sectionHeading}>
-              <Txt size={15} weight="800">星星怎样获得？</Txt>
-              <View style={styles.smallBadge}><Txt size={11} weight="700" color={theme.purpleDark}>每天最多 2 颗</Txt></View>
+              <Txt size={15} weight="800">{collection.name}怎样获得？</Txt>
+              <View style={styles.smallBadge}><Txt size={11} weight="700" color={theme.purpleDark}>每天最多 2 {collection.unit}</Txt></View>
             </View>
             <View style={styles.earningCard}>
               <View style={styles.ruleRow}>
                 <View style={[styles.ruleNumber, { backgroundColor: theme.yellowLight }]}><Txt size={17} weight="800" color="#A77B2E">+1</Txt></View>
                 <View style={styles.ruleText}>
                   <Txt size={14} weight="700">完成今天的小约定</Txt>
-                  <Txt size={12} color={theme.muted} style={styles.bodyText}>完成当天全部必做任务，获得 1 颗星。</Txt>
+                  <Txt size={12} color={theme.muted} style={styles.bodyText}>完成当天全部必做任务，获得 1 {collection.unit}{collection.name}。</Txt>
                 </View>
               </View>
               <View style={styles.divider} />
@@ -117,7 +111,7 @@ export default function RulesEditor({ data, onSave, onClose }: Props) {
                 <View style={[styles.ruleNumber, { backgroundColor: theme.purpleLight }]}><Txt size={17} weight="800" color={theme.purpleDark}>+1</Txt></View>
                 <View style={styles.ruleText}>
                   <Txt size={14} weight="700">为特别的努力鼓掌</Txt>
-                  <Txt size={12} color={theme.muted} style={styles.bodyText}>家长每天可额外奖励 1 颗星，记下值得表扬的小进步。</Txt>
+                  <Txt size={12} color={theme.muted} style={styles.bodyText}>家长每天可额外奖励 1 {collection.unit}{collection.name}，记下值得表扬的小进步。</Txt>
                 </View>
               </View>
             </View>
@@ -128,7 +122,7 @@ export default function RulesEditor({ data, onSave, onClose }: Props) {
             <View style={styles.ruleText}>
               <Txt size={14} weight="700" color={theme.green}>休息，也是成长的一部分</Txt>
               <Txt size={12} color={theme.muted} style={styles.bodyText}>
-                生病时可以设置休息日，当天不扣星。休息会中断连续完成和连续未完成的计数，下一次从头开始。
+                生病时可以设置休息日，当天不{collection.deduct}。休息会中断连续完成和连续未完成的计数，下一次从头开始。
               </Txt>
             </View>
           </View>
@@ -136,19 +130,16 @@ export default function RulesEditor({ data, onSave, onClose }: Props) {
           <View style={styles.penaltyCard}>
             <View style={styles.switchRow}>
               <View style={styles.ruleText}>
-                <Txt size={15} weight="800">连续未完成时扣星</Txt>
-                <Txt size={12} color={theme.muted} style={styles.bodyText}>可选规则，默认关闭。不扣星也能养成好习惯。</Txt>
+                <Txt size={15} weight="800">连续未完成时{collection.deduct}</Txt>
+                <Txt size={12} color={theme.muted} style={styles.bodyText}>可选规则，默认关闭。不{collection.deduct}也能养成好习惯。</Txt>
               </View>
-              <Switch
+              <Toggle
+                testID="penalty-enabled-switch"
                 value={enabled}
                 onValueChange={togglePenalty}
                 disabled={saving}
-                accessibilityLabel="开启连续未完成扣星规则"
-                accessibilityHint="可选，默认关闭。修改从明天起生效，不改变今天和过去的记录。"
-                trackColor={{ false: '#DDE0EA', true: theme.purple }}
-                thumbColor={theme.surface}
-                ios_backgroundColor="#DDE0EA"
-                style={styles.switch}
+                label={`开启连续未完成${collection.deduct}规则`}
+                hint="可选，默认关闭。修改从明天起生效，不改变今天和过去的记录。"
               />
             </View>
 
@@ -162,26 +153,26 @@ export default function RulesEditor({ data, onSave, onClose }: Props) {
                     <Txt size={11} color={theme.muted}>至少 2 天，最多 14 天</Txt>
                   </View>
                   <View style={styles.numberField}>
-                    <Field label="每次扣除星星" value={stars} onChangeText={value => updateField('stars', value)} placeholder="1～10 颗" keyboardType="number-pad" />
+                    <Field label={`每次扣除${collection.name}`} value={stars} onChangeText={value => updateField('stars', value)} placeholder={`1～10 ${collection.unit}`} keyboardType="number-pad" />
                     <InlineError message={errors.stars} />
-                    <Txt size={11} color={theme.muted}>至少 1 颗，最多 10 颗</Txt>
+                    <Txt size={11} color={theme.muted}>至少 1 {collection.unit}，最多 10 {collection.unit}</Txt>
                   </View>
                 </View>
                 <View style={styles.penaltyPreview} accessibilityLiveRegion="polite">
                   <Txt size={13} weight="700" color={theme.purpleDark}>
                     {validDays !== null && validStars !== null
-                      ? `每连续 ${validDays} 天未完成，扣 ${validStars} 颗星`
-                      : '填好天数和星星，一起把约定说清楚'}
+                      ? `每连续 ${validDays} 天未完成，扣 ${validStars} ${collection.unit}${collection.name}`
+                      : `填好天数和${collection.name}，一起把约定说清楚`}
                   </Txt>
                   <Txt size={12} color={theme.muted} style={styles.bodyText}>
-                    连续未完成当天必做任务，每满约定天数扣一次；继续未完成，每再满一个周期再扣一次，不会逐日重复扣除。星星不够时只扣至 0，不会欠星星。
+                    连续未完成当天必做任务，每满约定天数扣一次；继续未完成，每再满一个周期再扣一次，不会逐日重复扣除。{collection.name}不够时只扣至 0，不会欠{collection.name}。
                   </Txt>
                 </View>
                 <Txt size={12} color={theme.muted} style={styles.bodyText}>建议先和孩子商量好，用温和的小约定代替责备。</Txt>
               </View>
             ) : (
               <View style={styles.offNote}>
-                <Txt size={12} color={theme.green} style={styles.bodyText}>未开启 · 未完成任务不会因为这项规则扣星，明天还可以继续努力。</Txt>
+                <Txt size={12} color={theme.green} style={styles.bodyText}>未开启 · 保存后，从明天起不因连续未完成{collection.deduct}。每一天都可以重新开始。</Txt>
               </View>
             )}
           </View>
@@ -189,15 +180,14 @@ export default function RulesEditor({ data, onSave, onClose }: Props) {
           <View style={styles.effectiveNotice}>
             <View style={styles.tomorrowBadge}><Txt size={11} weight="700" color={theme.purpleDark}>明天生效</Txt></View>
             <Txt size={12} color={theme.muted} style={styles.bodyText}>
-              开启、关闭或调整扣星规则，都从明天开始。今天和过去的每日规则、打卡与星星记录保持不变。
+              开启、关闭或调整{collection.deduct}规则，都从明天开始。今天和过去的每日规则、打卡与{collection.name}记录保持不变。
             </Txt>
           </View>
         </View>
-      </ScrollView>
 
       {message && <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorBanner}><Txt size={13} color={theme.red}>{message}</Txt></View>}
       <View style={styles.footer}>
-        <Button label="取消" variant="ghost" disabled={saving} onPress={onClose} style={styles.cancelButton} />
+        <Button label="取消" variant="ghost" disabled={saving} onPress={() => { if (!savingRef.current) onClose(); }} style={styles.cancelButton} />
         <Button label={saving ? '保存中…' : '保存'} icon="check" disabled={saving} onPress={() => { void save(); }} style={styles.saveButton} />
       </View>
     </View>
@@ -209,12 +199,7 @@ function InlineError({ message }: { message?: string }) {
 }
 
 const styles = StyleSheet.create({
-  root: { width: '100%', maxHeight: '100%', flexShrink: 1, gap: 18 },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 13 },
-  heroIcon: { width: 58, height: 58, borderRadius: 20, backgroundColor: theme.yellowLight, alignItems: 'center', justifyContent: 'center' },
-  headingText: { flex: 1 },
-  subtitle: { marginTop: 5, lineHeight: 20 },
-  scroll: { flexGrow: 0, flexShrink: 1 },
+  root: { width: '100%', gap: 18 },
   form: { gap: 20, paddingBottom: 2 },
   fieldGroup: { gap: 7 },
   section: { gap: 13 },
@@ -229,7 +214,6 @@ const styles = StyleSheet.create({
   restCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: theme.greenLight, padding: 16, borderRadius: 18 },
   penaltyCard: { padding: 16, borderRadius: 18, borderWidth: 1, borderColor: theme.line, gap: 14, backgroundColor: theme.surface },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  switch: { minWidth: 52, minHeight: 44 },
   numberFields: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
   numberField: { flex: 1, flexBasis: 120, minWidth: 120, gap: 7 },
   penaltyPreview: { padding: 13, borderRadius: 13, backgroundColor: theme.purpleLight },

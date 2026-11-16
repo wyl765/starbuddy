@@ -1,0 +1,107 @@
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- openLink: ${APP_URL}
+- tapOn:
+    text: "Open"
+    optional: true
+- tapOn:
+    text: "Allow"
+    optional: true
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- extendedWaitUntil:
+    visible: "欢迎来到星伴"
+    timeout: 60000
+- tapOn:
+    id: "field-孩子的名字或昵称"
+- inputText: "Stella"
+- runFlow: dismiss-keyboard.yaml
+- runFlow:
+    when:
+      visible: "开始我的成长旅程"
+    commands:
+      - tapOn: "开始我的成长旅程"
+- extendedWaitUntil:
+    visible: "今日小任务"
+    timeout: 60000
+- assertVisible: "今日小任务"
+- assertVisible: "完成阅读时光"
+- takeScreenshot: native-home
+- scrollUntilVisible:
+    element: "完成阅读时光"
+    direction: DOWN
+- tapOn: "完成阅读时光"
+- assertVisible: "取消完成阅读时光"
+- scrollUntilVisible:
+    element: "完成练习钢琴"
+    direction: DOWN
+- tapOn: "完成练习钢琴"
+- scrollUntilVisible:
+    element: "完成英语小课堂"
+    direction: DOWN
+- tapOn: "完成英语小课堂"
+- scrollUntilVisible:
+    element: "完成快乐运动"
+    direction: DOWN
+- tapOn: "完成快乐运动"
+- scrollUntilVisible:
+    element: "奖励一颗额外星星"
+    direction: DOWN
+- tapOn: "奖励一颗额外星星"
+- tapOn: "我是家长，确认进入"
+- tapOn: "主动帮忙做家务"
+- tapOn: "奖励 1 颗星星"
+- assertVisible: "查看或撤回额外奖励"
+- takeScreenshot: native-earned-stars
+- tapOn: "星星礼品屋"
+- tapOn: "编辑一个惊喜盲盒"
+- scrollUntilVisible:
+    element:
+      id: "field-兑换需要的星星"
+    direction: DOWN
+- tapOn:
+    id: "field-兑换需要的星星"
+- eraseText: 3
+- inputText: "1"
+- runFlow: dismiss-keyboard.yaml
+- scrollUntilVisible:
+    element: "保存"
+    direction: DOWN
+- tapOn: "保存"
+- tapOn: "兑换心愿"
+- tapOn: "确认兑换 · 1 ★"
+- scrollUntilVisible:
+    element: "撤销兑换"
+    direction: DOWN
+- assertVisible: ".*已兑换，请家长兑现礼物.*"
+- takeScreenshot: native-redemption
+- tapOn: "撤销兑换"
+- tapOn: "确认撤销并退还"
+- assertVisible: ".*已退回星星.*"
+- takeScreenshot: native-refund
+- tapOn: "今日计划"
+- stopApp
+- launchApp:
+    clearState: false
+- openLink: ${APP_URL}
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "今日小任务"
+    timeout: 60000
+- scrollUntilVisible:
+    element: "取消完成阅读时光"
+    direction: DOWN
+- assertVisible: "取消完成阅读时光"
+- scrollUntilVisible:
+    element: "查看或撤回额外奖励"
+    direction: DOWN
+- assertVisible: "查看或撤回额外奖励"
+- takeScreenshot: native-persisted-after-restart

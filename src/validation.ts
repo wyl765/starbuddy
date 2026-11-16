@@ -2,6 +2,7 @@ import type {
   AppData,
   DayRecord,
   DayTask,
+  Experience,
   PenaltyRule,
   Redemption,
   Reward,
@@ -9,6 +10,8 @@ import type {
   Task,
   TaskIcon,
 } from './types';
+import { getProgress } from './engine';
+import { getCollection, isCollectionTheme } from './collections';
 
 export const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
 const MAX_HISTORY_YEARS = 20;
@@ -190,6 +193,24 @@ function unique<T extends { id: string }>(items: T[], path: string): T[] {
   return items;
 }
 
+function validateLedger(data: AppData, today: string): void {
+  const progress = getProgress(data, today);
+  const { name } = getCollection(data);
+  if (progress.balance < 0) invalid(`${name}账本`, `支出超过已获得的${name}`);
+  // Cancelled purchases may precede a corrected earning; only outstanding spending requires funding.
+  const cancelled = new Set(data.redemptions.filter((r) => r.refunded).map((r) => r.id));
+  let balance = 0;
+  let previousDate: string | null = null;
+  for (const entry of progress.entries) {
+    if (previousDate !== null && entry.date !== previousDate && balance < 0) {
+      invalid(`${name}账本`, `在 ${previousDate} 的支出超过已获得的${name}`);
+    }
+    if (!((entry.kind === 'redemption' || entry.kind === 'refund') && cancelled.has(entry.id.slice(entry.id.indexOf(':') + 1)))) balance += entry.amount;
+    previousDate = entry.date;
+  }
+  if (balance < 0) invalid(`${name}账本`, `支出超过已获得的${name}`);
+}
+
 /** Rebuild each supported field rather than trusting imported object shapes. */
 export function validateData(input: unknown): AppData {
   const now = new Date();
@@ -229,16 +250,16 @@ export function validateData(input: unknown): AppData {
     const source = object(value, path, ['enabled', 'afterDays', 'stars']);
     return {
       enabled: boolean(source.enabled, `${path}.enabled`),
-      afterDays: integer(source.afterDays, `${path}.afterDays`, 1, 365),
-      stars: integer(source.stars, `${path}.stars`, 1, 1_000_000),
+      afterDays: integer(source.afterDays, `${path}.afterDays`, 2, 14),
+      stars: integer(source.stars, `${path}.stars`, 1, 10),
     };
   };
   const dayTask = (source: Record<string, unknown>, path: string): DayTask => ({
     id: id(source.id, `${path}.id`),
-    title: text(source.title, `${path}.title`, 120, true),
-    note: text(source.note, `${path}.note`, 2000),
+    title: text(source.title, `${path}.title`, 30, true),
+    note: text(source.note, `${path}.note`, 100),
     icon: taskIcon(source.icon, `${path}.icon`),
-    minutes: integer(source.minutes, `${path}.minutes`, 1, 1440),
+    minutes: integer(source.minutes, `${path}.minutes`, 0, 240),
     required: boolean(source.required, `${path}.required`),
   });
   const source = object(input, 'data', [
@@ -269,8 +290,10 @@ export function validateData(input: unknown): AppData {
   for (const key of dayKeys) {
     date(key, 'days 的日期键');
     const path = `days[${key}]`;
-    const day = object(daySource[key], path, [
-      'date', 'tasks', 'completedIds', 'excusedIds', 'restReason', 'bonusReason', 'penaltyRule',
+    const dayFields = object(daySource[key], path);
+    const hasCelebration = Object.hasOwn(dayFields, 'celebratedDaily');
+    const day = object(dayFields, path, [
+      'date', 'tasks', 'completedIds', 'excusedIds', 'restReason', 'bonusReason', 'penaltyRule', ...(hasCelebration ? ['celebratedDaily'] : []),
     ]);
     const recordedDate = date(day.date, `${path}.date`);
     if (recordedDate !== key) invalid(path, '日期与键不一致');
@@ -298,8 +321,8 @@ export function validateData(input: unknown): AppData {
     const excusedIds = references(day.excusedIds, `${path}.excusedIds`);
     const completed = new Set(completedIds);
     if (excusedIds.some((taskId) => completed.has(taskId))) invalid(path, '完成和请假任务不能重叠');
-    const restReason = day.restReason === null ? null : text(day.restReason, `${path}.restReason`, 1000, true);
-    const bonusReason = day.bonusReason === null ? null : text(day.bonusReason, `${path}.bonusReason`, 1000, true);
+    const restReason = day.restReason === null ? null : text(day.restReason, `${path}.restReason`, 100, true);
+    const bonusReason = day.bonusReason === null ? null : text(day.bonusReason, `${path}.bonusReason`, 100, true);
     if (restReason !== null && bonusReason !== null) invalid(path, '休息日不能获得额外奖励');
     days[key] = {
       date: recordedDate,
@@ -309,6 +332,7 @@ export function validateData(input: unknown): AppData {
       restReason,
       bonusReason,
       penaltyRule: penalty(day.penaltyRule, `${path}.penaltyRule`),
+      ...(hasCelebration ? { celebratedDaily: boolean(day.celebratedDaily, `${path}.celebratedDaily`) } : {}),
     };
   }
   const rewards = unique(
@@ -317,10 +341,10 @@ export function validateData(input: unknown): AppData {
       const reward = object(value, path, ['id', 'title', 'note', 'icon', 'cost', 'archived']);
       return {
         id: id(reward.id, `${path}.id`),
-        title: text(reward.title, `${path}.title`, 120, true),
-        note: text(reward.note, `${path}.note`, 2000),
+        title: text(reward.title, `${path}.title`, 30, true),
+        note: text(reward.note, `${path}.note`, 100),
         icon: rewardIcon(reward.icon, `${path}.icon`),
-        cost: integer(reward.cost, `${path}.cost`, 1, 1_000_000),
+        cost: integer(reward.cost, `${path}.cost`, 1, 999),
         archived: boolean(reward.archived, `${path}.archived`),
       };
     }),
@@ -329,23 +353,47 @@ export function validateData(input: unknown): AppData {
   const redemptions = unique(
     array(source.redemptions, 'redemptions', MAX_REDEMPTIONS).map((value, index): Redemption => {
       const path = `redemptions[${index}]`;
-      const redemption = object(value, path, ['id', 'rewardId', 'title', 'icon', 'cost', 'date', 'createdAt', 'refunded']);
+      const source = object(value, path);
+      const hasRefundDate = Object.hasOwn(source, 'refundedOn');
+      const redemption = object(source, path, ['id', 'rewardId', 'title', 'icon', 'cost', 'date', 'createdAt', 'refunded', ...(hasRefundDate ? ['refundedOn'] : [])]);
       const redemptionDate = date(redemption.date, `${path}.date`);
       if (redemptionDate < startedOn) invalid(path, '不能早于开始日期');
+      const refunded = boolean(redemption.refunded, `${path}.refunded`);
+      const refundedOn = hasRefundDate ? date(redemption.refundedOn, `${path}.refundedOn`) : undefined;
+      if (refundedOn && (!refunded || refundedOn < redemptionDate)) invalid(path, '退款日期只能用于已退款记录，且不能早于兑换日期');
       return {
         id: id(redemption.id, `${path}.id`),
         rewardId: id(redemption.rewardId, `${path}.rewardId`),
-        title: text(redemption.title, `${path}.title`, 120, true),
+        title: text(redemption.title, `${path}.title`, 30, true),
         icon: rewardIcon(redemption.icon, `${path}.icon`),
-        cost: integer(redemption.cost, `${path}.cost`, 1, 1_000_000),
+        cost: integer(redemption.cost, `${path}.cost`, 1, 999),
         date: redemptionDate,
         createdAt: timestamp(redemption.createdAt, `${path}.createdAt`, now),
-        refunded: boolean(redemption.refunded, `${path}.refunded`),
+        refunded,
+        ...(refundedOn ? { refundedOn } : {}),
       };
     }),
     'redemptions',
   );
-  const settings = object(source.settings, 'settings', ['penalty', 'parentPinHash', 'goalRewardId']);
+  const settingsFields = object(source.settings, 'settings');
+  const hasExperience = Object.hasOwn(settingsFields, 'experience');
+  const settings = object(settingsFields, 'settings', ['penalty', 'parentPinHash', 'goalRewardId', ...(hasExperience ? ['experience'] : [])]);
+  let experience: Experience | undefined;
+  if (hasExperience) {
+    const fields = object(settings.experience, 'settings.experience');
+    const hasCompanion = Object.hasOwn(fields, 'companion');
+    const value = object(fields, 'settings.experience', ['collection', 'companionName', 'reduceMotion', ...(hasCompanion ? ['companion'] : [])]);
+    if (!isCollectionTheme(value.collection)) invalid('settings.experience.collection', '不是支持的收集主题');
+    experience = {
+      collection: value.collection,
+      companionName: text(value.companionName, 'settings.experience.companionName', 12).trim(),
+      reduceMotion: boolean(value.reduceMotion, 'settings.experience.reduceMotion'),
+    };
+    if (hasCompanion) {
+      if (value.companion !== 'star' && value.companion !== 'bunny' && value.companion !== 'dinosaur') invalid('settings.experience.companion', '不是支持的小伙伴');
+      experience.companion = value.companion;
+    }
+  }
   const parentPinHash = settings.parentPinHash === null
     ? null
     : text(settings.parentPinHash, 'settings.parentPinHash', 64, true);
@@ -358,15 +406,16 @@ export function validateData(input: unknown): AppData {
   }
   const data: AppData = {
     schemaVersion: 1,
-    childName: text(source.childName, 'childName', 60, true),
+    childName: text(source.childName, 'childName', 20, true),
     startedOn,
     tasks,
     days,
     rewards,
     redemptions,
-    settings: { penalty: penalty(settings.penalty, 'settings.penalty'), parentPinHash, goalRewardId },
+    settings: { penalty: penalty(settings.penalty, 'settings.penalty'), parentPinHash, goalRewardId, ...(experience ? { experience } : {}) },
   };
   checkSize(JSON.stringify(data));
+  validateLedger(data, today);
   return data;
 }
 

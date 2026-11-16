@@ -1,0 +1,18 @@
+appId: ${APP_ID}
+---
+- tapOn:
+    text: "Open"
+    optional: true
+- tapOn:
+    text: "Allow"
+    optional: true
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- extendedWaitUntil:
+    visible: "今日小任务"
+    timeout: 60000
+- takeScreenshot: ${PLATFORM}-home

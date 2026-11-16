@@ -3,15 +3,18 @@ import { Pressable, View } from 'react-native';
 import { taskMeta, theme } from '../theme';
 import type { AppData, Task } from '../types';
 import { Button, Card, Icon, IconButton, Txt, common } from '../components/ui';
+import { getCollection, getExperience } from '../collections';
+import { Collectible, CompanionArt } from '../components/CompanionArt';
 
 export default function SettingsScreen({ data, onTask, onRules, onExport, onImport, onPin, onLock, busy }: {
   data: AppData; onTask: (task: Task | null) => void; onRules: () => void; onExport: () => void; onImport: () => void; onPin: () => void; onLock: () => void; busy: boolean;
 }) {
   const penalty = data.settings.penalty;
+  const collection = getCollection(data);
   return <View style={{ gap: 24 }}>
     <View style={[common.between, { flexWrap: 'wrap' }]}><View><Txt size={28} weight="800">家长小天地 <Txt size={25}>☕</Txt></Txt><Txt size={13} color={theme.muted} style={{ marginTop: 6 }}>一起商量，温柔坚持。让规则适合你们的生活。</Txt></View><Button label="回到孩子模式" icon="lock" onPress={onLock} variant="secondary" /></View>
     <Card>
-      <View style={common.between}><View style={[common.row, { gap: 15 }]}><View style={{ width: 57, height: 57, borderRadius: 19, backgroundColor: theme.purpleLight, justifyContent: 'center', alignItems: 'center' }}><Txt size={29}>🐰</Txt></View><View><Txt size={18} weight="700">{data.childName}的成长计划</Txt><Txt size={12} color={theme.muted}>从 {data.startedOn} 开始，记录每一点进步</Txt></View></View><IconButton icon="edit-2" label="修改孩子名字和规则" onPress={onRules} /></View>
+      <View style={common.between}><View style={[common.row, { gap: 15 }]}><View style={{ width: 57, height: 57, borderRadius: 19, backgroundColor: theme.purpleLight, justifyContent: 'center', alignItems: 'center' }}><CompanionArt kind={getExperience(data).collection} size={55} /></View><View><Txt size={18} weight="700">{data.childName}的成长计划</Txt><Txt size={12} color={theme.muted}>从 {data.startedOn} 开始，记录每一点进步</Txt></View></View><IconButton icon="edit-2" label="修改孩子名字和规则" onPress={onRules} /></View>
     </Card>
     <Card>
       <View style={[common.between, { marginBottom: 8 }]}><Txt size={18} weight="700">每天做些什么</Txt><Button label="添加任务" icon="plus" onPress={() => onTask(null)} variant="secondary" /></View>
@@ -22,11 +25,11 @@ export default function SettingsScreen({ data, onTask, onRules, onExport, onImpo
     <Card>
       <View style={common.between}><Txt size={18} weight="700">我们的小约定</Txt><Button label="调整规则" icon="sliders" onPress={onRules} variant="ghost" /></View>
       <View style={{ gap: 17, marginTop: 15 }}>{[
-        ['star', '每天最多 2 颗星星', '必做任务全部完成 +1，家长认可的额外表现 +1。'],
+        ['star', `每天最多 2 ${collection.unit}${collection.name}`, '必做任务全部完成 +1，家长认可的额外表现 +1。'],
         ['heart', '身体和心情，永远更重要', '整天请假或单项豁免不受罚；全部豁免不自动奖励。'],
-        ['minus-circle', penalty.enabled ? `每连续 ${penalty.afterDays} 个未完成日，扣 ${penalty.stars} 颗星` : '未完成不扣星', penalty.enabled ? '已开启约定扣星 · 只结算已结束日期 · 不扣到负数' : '默认用鼓励帮助坚持。也可以按家庭约定开启扣星。'],
-      ].map(([icon, title, description]) => <View key={title} style={[common.row, { alignItems: 'flex-start', gap: 13 }]}><Icon name={icon === 'star' ? 'star' : icon === 'heart' ? 'heart' : 'minus-circle'} color={theme.purple} size={19} /><View style={{ flex: 1 }}><Txt weight="600" size={13}>{title}</Txt><Txt size={12} color={theme.muted} style={{ marginTop: 3 }}>{description}</Txt></View></View>)}</View>
-      <Txt size={11} color={theme.purple} style={{ marginTop: 20 }}>扣星规则调整从明天开始，不追溯历史。请假会中断连续未完成计数。</Txt>
+        ['minus-circle', penalty.enabled ? `每连续 ${penalty.afterDays} 个未完成日，扣 ${penalty.stars} ${collection.unit}${collection.name}` : `未完成不${collection.deduct}`, penalty.enabled ? `已开启约定${collection.deduct} · 只结算已结束日期 · 不扣到负数` : `默认用鼓励帮助坚持。也可以按家庭约定开启${collection.deduct}。`],
+      ].map(([icon, title, description]) => <View key={title} style={[common.row, { alignItems: 'flex-start', gap: 13 }]}>{icon === 'star' ? <Collectible kind={getExperience(data).collection} size={22} /> : <Icon name={icon === 'heart' ? 'heart' : 'minus-circle'} color={theme.purple} size={19} />}<View style={{ flex: 1 }}><Txt weight="600" size={13}>{title}</Txt><Txt size={12} color={theme.muted} style={{ marginTop: 3 }}>{description}</Txt></View></View>)}</View>
+      <Txt size={11} color={theme.purple} style={{ marginTop: 20 }}>{collection.deduct}规则调整从明天开始，不追溯历史。请假会中断连续未完成计数。</Txt>
     </Card>
     <Card>
       <View style={common.between}><Txt size={18} weight="700">家长保护</Txt><Icon name="shield" color={theme.purple} /></View>
@@ -36,7 +39,7 @@ export default function SettingsScreen({ data, onTask, onRules, onExport, onImpo
     </Card>
     <Card>
       <View style={common.between}><Txt size={18} weight="700">数据只属于你们</Txt><Icon name="hard-drive" color={theme.green} /></View>
-      <Txt color={theme.muted} size={13} style={{ marginTop: 12, lineHeight: 23 }}>无需登录，没有云端存储。所有任务、打卡、星星和礼品记录都保存在当前设备。换设备时，导出备份文件，再到新设备导入即可。</Txt>
+      <Txt color={theme.muted} size={13} style={{ marginTop: 12, lineHeight: 23 }}>无需登录，没有云端存储。所有任务、打卡、{collection.name}和礼品记录都保存在当前设备。换设备时，导出备份文件，再到新设备导入即可。</Txt>
       <View style={[common.wrap, { marginTop: 19 }]}><Button label={busy ? '处理中…' : '导出完整备份'} icon="download" onPress={onExport} disabled={busy} /><Button label="从备份导入" icon="upload" variant="secondary" onPress={onImport} disabled={busy} /></View>
       <View style={[common.hint, { marginTop: 18, backgroundColor: theme.yellowLight }]}><Txt size={12} color="#A18B5F">请定期导出备份。卸载 App 或清理浏览器数据可能丢失记录。备份包含孩子名字、全部记录及家长密码摘要，请保存在私人位置。导入将替换当前记录，不会自动合并。</Txt></View>
     </Card>
