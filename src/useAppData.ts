@@ -55,7 +55,11 @@ export function useAppData() {
     });
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => { if (active) void load(); });
+    return () => { active = false; };
+  }, [load]);
   useEffect(() => {
     const refresh = () => {
       if (current.current && !current.current.days[getToday()]) {

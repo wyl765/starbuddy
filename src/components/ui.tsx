@@ -54,6 +54,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, icon, st
       style={({ pressed }) => [styles.button, {
         backgroundColor: variant === 'primary' ? theme.purple : variant === 'secondary' ? theme.purpleLight : variant === 'danger' ? theme.redLight : 'transparent',
         opacity: disabled ? 0.45 : pressed ? 0.75 : 1,
+        boxShadow: variant === 'primary' && !pressed ? '0 4px 0 #453997' : 'none',
       }, style]}
     >
       {icon && <Icon name={icon} size={17} color={color} />}
@@ -170,7 +171,7 @@ export const common = StyleSheet.create({
 const styles = StyleSheet.create({
   button: { minHeight: 44, paddingHorizontal: 19, paddingVertical: 11, borderRadius: 13, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
-  card: { backgroundColor: theme.surface, borderRadius: 22, borderWidth: 1, borderColor: '#EFF0F6', padding: 24 },
+  card: { backgroundColor: theme.surface, borderRadius: 24, borderWidth: 1, borderColor: '#DFE6F7', padding: 24, boxShadow: '0 4px 0 #dce3f5' },
   chip: { paddingHorizontal: 14, minHeight: 42, justifyContent: 'center', borderRadius: 12, borderWidth: 1 },
   field: { gap: 8 },
   input: { minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: '#E4E5EF', paddingHorizontal: 14, paddingVertical: 11, color: theme.ink, fontSize: 14, fontFamily: theme.font, backgroundColor: '#FCFCFE', ...Platform.select({ web: { outlineColor: theme.purple } }) },

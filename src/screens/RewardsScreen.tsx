@@ -6,6 +6,7 @@ import type { AppData, Redemption, Reward } from '../types';
 import { Button, Card, EmptyState, Icon, IconButton, Txt, common } from '../components/ui';
 import { getCollection, getExperience } from '../collections';
 import { Collectible } from '../components/CompanionArt';
+import { Sky } from '../components/Sky';
 
 export default function RewardsScreen({ data, onEdit, onRedeem, onGoal, onRefund, parent }: {
   data: AppData; onEdit: (reward: Reward | null) => void; onRedeem: (reward: Reward) => void; onGoal: (id: string) => void;
@@ -30,7 +31,13 @@ export default function RewardsScreen({ data, onEdit, onRedeem, onGoal, onRefund
         const enough = balance >= reward.cost;
         return <Card key={reward.id} style={{ width: columns === 1 ? '100%' : columns === 2 ? '48.5%' : '31.8%', flexGrow: 1, padding: 20 }}>
           <View style={common.between}><Pressable onPress={() => onGoal(reward.id)} accessibilityRole="button" accessibilityLabel={`将${reward.title}设为心愿目标`} style={{ minHeight: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 5 }}><Icon name="flag" size={14} color={goal ? theme.purple : theme.subtle} /><Txt size={11} color={goal ? theme.purple : theme.muted}>{goal ? '正在努力的小心愿' : '设为心愿'}</Txt></Pressable><IconButton icon="more-horizontal" label={`编辑${reward.title}`} onPress={() => onEdit(reward)} /></View>
-          <View style={{ backgroundColor: meta.bg, height: 155, borderRadius: 17, justifyContent: 'center', alignItems: 'center', marginVertical: 10 }}><Txt size={68}>{meta.emoji}</Txt></View>
+          <View style={{ backgroundColor: meta.bg, height: 155, overflow:'hidden', borderRadius: 17, justifyContent: 'center', alignItems: 'center', marginVertical: 10 }}>
+            {goal && <Sky/>}
+            <View><Txt size={68}>{meta.emoji}</Txt></View>
+          </View>
+          {goal && <View style={{ height: 9, borderRadius: 5, backgroundColor: theme.purpleLight, marginVertical: 6 }}>
+            <View style={{ height: 9, borderRadius: 5, backgroundColor: theme.purple, width: `${Math.min(100, balance / reward.cost * 100)}%` }}/>
+          </View>}
           <Txt size={18} weight="700" style={{ marginTop: 8 }}>{reward.title}</Txt>
           <Txt size={12} color={theme.muted} style={{ marginTop: 6, minHeight: 40 }}>{reward.note || '一份属于你的特别奖励'}</Txt>
           <View style={[common.between, { marginTop: 15 }]}><Txt size={21} weight="800" color={collection.color}>{collection.symbol} {reward.cost}</Txt><Button label={enough ? '兑换心愿' : `还差 ${reward.cost - balance} ${collection.unit}`} onPress={() => onRedeem(reward)} disabled={!enough} variant={enough ? 'primary' : 'secondary'} /></View>

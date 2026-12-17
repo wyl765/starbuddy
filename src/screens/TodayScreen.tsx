@@ -49,37 +49,40 @@ export default function TodayScreen({ data, date, onDate, onToggle, onExcuse, on
   const weekday = ['日', '一', '二', '三', '四', '五', '六'][dateObject.getDay()];
   return <View style={{ gap: compact ? 16 : 24 }}>
     <View style={[common.between, { flexWrap: 'wrap' }]}>
-      <View style={smallPhone ? { flex: 1, minWidth: 0 } : undefined}>
+      <View style={{ flex: 1, minWidth: 0 }}>
         <Txt size={smallPhone ? 22 : compact ? 25 : 28} weight="800">{isToday ? `你好，${data.childName}` : '回看成长的这一天'} <Txt size={smallPhone ? 21 : 25}>👋</Txt></Txt>
-        {!smallPhone && <Txt color={theme.muted} size={13} style={{ marginTop: 6 }}>{isToday ? '每一个小小的坚持，都在让你闪闪发光。' : `可以补打卡，也可以由家长修正记录。${collection.name}会自动重新计算。`}</Txt>}
+        {(!compact || !isToday) && <Txt color={theme.muted} size={13} style={{ marginTop: 6 }}>{isToday ? '每一个小小的坚持，都在让你闪闪发光。' : `可以补打卡，也可以由家长修正记录。${collection.name}会自动重新计算。`}</Txt>}
       </View>
       <Pressable onPress={onHistory} accessibilityRole="button" accessibilityLabel="打开成长日历" style={[styles.dateLabel, smallPhone && { paddingHorizontal: 9 }]}>{!smallPhone && <Icon name="calendar" size={15} />}<Txt color="#7B8195" size={smallPhone ? 11 : 12}>{smallPhone ? `${dateObject.getMonth() + 1}/${dateObject.getDate()} 周${weekday}` : `${dateObject.getMonth() + 1}月${dateObject.getDate()}日 · 星期${weekday}`}</Txt></Pressable>
     </View>
 
     <View style={{ flexDirection: twoColumns ? 'row' : 'column', gap: 24, alignItems: 'stretch' }}>
-      <View style={{ flex: twoColumns ? 1 : undefined, gap: 22 }}>
-        <CompanionPanel experience={experience} feedback={feedback} reduced={reducedMotion} onCustomize={onCustomize} resting={!!day.restReason} />
-        <Card style={{ padding: compact ? 18 : 24 }}>
+      <View style={{ flex: twoColumns ? 1 : undefined, gap: compact ? 14 : 22 }}>
+        <CompanionPanel progress={progress} remaining={goal ? goal.cost - progress.balance : undefined} onRewards={onRewards} experience={experience} feedback={feedback} reduced={reducedMotion} onCustomize={onCustomize} resting={!!day.restReason} />
+        <Card style={{ padding: 0, borderWidth: 0, backgroundColor: 'transparent', boxShadow:'none' }}>
           <View style={[common.between, { marginBottom: 5 }]}>
             <View style={[common.row, { gap: 9 }]}><Txt size={18} weight="800">{isToday ? '今日小任务' : '这一天的任务'}</Txt><View style={styles.counter}><Txt size={11} color={theme.purple} weight="700">{done}/{all}</Txt></View></View>
             <IconButton icon="sliders" label="管理任务" onPress={onManage} />
           </View>
           <Txt size={12} color={theme.muted}>{day.restReason ? '好好休息，也是成长的一部分。' : all === 0 ? '今天没有安排任务，享受自由时光吧。' : summary.allComplete ? '全部必做任务已完成，真为你骄傲！' : `完成全部必做任务，就能收获 1 ${collection.unit}${collection.name}。`}</Txt>
           {day.restReason && <View style={[common.hint, { marginTop: 16, flexDirection: 'row', gap: 10 }]}><Txt>☁️</Txt><Txt size={13} color={theme.purpleDark} style={{ flex: 1 }}>休息日 · {day.restReason}{'\n'}这一天不计入连续未完成，也不会{collection.deduct}。</Txt></View>}
-          <View style={{ marginTop: 10 }}>
-            {day.tasks.map((task, index) => {
+          {!!all && !day.restReason && <View accessibilityRole="progressbar" accessibilityLabel={isToday?'今日能量':'当日能量'} accessibilityValue={{min:0,max:all,now:done}} style={{flexDirection:'row',gap:5,marginVertical:10}}>
+            {day.tasks.map((task,index)=><View key={task.id} style={{flex:1,height:9,borderRadius:5,backgroundColor:index<done?'#18b69c':'#d9e0f4'}}/>)}
+          </View>}
+          <View style={{ gap: 7 }}>
+            {day.tasks.map(task => {
               const complete = day.completedIds.includes(task.id);
               const excused = day.excusedIds.includes(task.id);
               const meta = taskMeta[task.icon];
-              return <TaskPulse key={task.id} event={feedback?.taskId === task.id ? feedback.id : 0} reduced={reducedMotion}><View style={[styles.task, complete && { backgroundColor: collection.bg }, !complete && index < day.tasks.length - 1 && { borderBottomWidth: 1, borderBottomColor: '#F2F3F8' }]}>
+              return <TaskPulse key={task.id} event={feedback?.taskId === task.id ? feedback.id : 0} reduced={reducedMotion}><View style={[styles.task, complete && { backgroundColor: '#ecfff7', borderColor:'#98decb' }]}>
                 <View style={[styles.taskIcon, { backgroundColor: meta.bg }]}><Txt size={25}>{meta.emoji}</Txt></View>
                 <Pressable style={{ flex: 1, gap: 4, paddingVertical: 6, minHeight: 52 }} disabled={saving || !!day.restReason || excused} onPress={() => onToggle(task.id)} accessibilityRole="checkbox" accessibilityLabel={`${task.title}${task.minutes ? ` ${task.minutes}分钟` : ''}`} accessibilityState={{ checked: complete, disabled: saving || !!day.restReason || excused }}>
                   <View style={[common.row, { gap: 8, flexWrap: 'wrap' }]}><Txt weight="700" size={15} color={complete ? collection.color : theme.ink}>{task.title}</Txt>{!task.required && <Txt size={10} color={theme.purple}>选做</Txt>}{excused && <Txt size={11} color={theme.green}>已请假</Txt>}</View>
                   <View style={[common.row, { gap: 8, flexWrap: 'wrap' }]}>{task.minutes > 0 && <View style={[common.row, { gap: 4 }]}><Icon name="clock" size={11} color={theme.subtle} /><Txt size={11} color={theme.muted}>{task.minutes} 分钟</Txt></View>}<Txt size={11} color={theme.muted}>{task.note || meta.label + '好习惯，每天一点点'}</Txt></View>
                 </Pressable>
                 {parent && !day.restReason && <IconButton icon={excused ? 'rotate-ccw' : 'coffee'} label={excused ? `取消${task.title}请假` : `为${task.title}请假`} onPress={() => onExcuse(task.id)} />}
-                <Pressable onPress={() => onToggle(task.id)} disabled={saving || !!day.restReason || excused} accessibilityRole="button" accessibilityLabel={`${complete ? '取消完成' : '完成'}${task.title}`} accessibilityState={{ disabled: saving || !!day.restReason || excused }} style={styles.checkTarget}>
-                  <View style={[styles.checkbox, complete && { backgroundColor: collection.accent, borderColor: collection.accent, transform: [{ rotate: '-7deg' }] }, (excused || !!day.restReason) && { backgroundColor: '#F2F3F7', borderColor: '#E8EAF1' }]}>{complete ? <Icon name="check" size={21} color="#4F4650" /> : excused ? <Icon name="minus" size={16} color={theme.muted} /> : <Icon name="check" size={18} color="#C3B4D9" />}</View>
+                <Pressable onPress={() => onToggle(task.id)} disabled={saving || !!day.restReason || excused} accessibilityRole="button" accessibilityLabel={`${complete ? '取消完成' : '完成'}${task.title}`} accessibilityState={{ disabled: saving || !!day.restReason || excused }} style={({pressed})=>[styles.checkTarget,pressed && !reducedMotion && {transform:[{scale:.92},{translateY:3}]}]}>
+                  <View style={[styles.checkbox, complete && { backgroundColor:'#15866e', boxShadow:'0 3px 0 #0a6756' }, (excused || !!day.restReason) && { backgroundColor: '#F2F3F7' }]}><Icon name={excused?'minus':'check'} size={24} color={excused || day.restReason ? theme.muted : 'white'}/></View>
                   <Txt size={10} weight="700" color={complete ? collection.color : theme.purpleDark}>{complete ? '完成啦' : excused || day.restReason ? '休息中' : '我完成啦'}</Txt>
                 </Pressable>
               </View></TaskPulse>;
@@ -158,10 +161,10 @@ const styles = StyleSheet.create({
   day: { flex: 1, minHeight: 88, borderRadius: 15, alignItems: 'center', justifyContent: 'center', gap: 3 },
   dayActive: { backgroundColor: theme.purple },
   counter: { backgroundColor: theme.purpleLight, paddingHorizontal: 9, paddingVertical: 2, borderRadius: 7 },
-  task: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 92, paddingVertical: 10, paddingHorizontal: 7, borderRadius: 16, marginVertical: 3 },
-  taskIcon: { width: 44, height: 44, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  task: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 84, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 22, marginVertical: 3, backgroundColor:'white', borderWidth:1, borderColor:'#dfe5f5',boxShadow:'0 4px 0 #dce3f5' },
+  taskIcon: { width: 50, height: 50, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   checkTarget: { width: 54, minHeight: 60, gap: 3, alignItems: 'center', justifyContent: 'center' },
-  checkbox: { width: 36, height: 36, borderRadius: 12, borderWidth: 1.5, borderColor: '#DFD6EC', alignItems: 'center', justifyContent: 'center' },
+  checkbox: { width: 43, height: 37, borderRadius: 15, backgroundColor:theme.purple, boxShadow:'0 3px 0 #483baf', alignItems: 'center', justifyContent: 'center' },
   taskFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 13, borderRadius: 12, backgroundColor: '#FCFAF5' },
   bonus: { backgroundColor: '#FFFCF4', borderRadius: 18, borderWidth: 1, borderColor: '#F0E2BB', borderStyle: 'dashed', padding: 17, flexDirection: 'row', alignItems: 'center', gap: 12 },
   bonusIcon: { height: 44, width: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFF5D9' },

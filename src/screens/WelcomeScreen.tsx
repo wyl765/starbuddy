@@ -2,7 +2,8 @@ import React, { useRef, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { Button, Card, Field, Icon, Txt, common } from '../components/ui';
+import { Button, Card, Field, Txt, common } from '../components/ui';
+import { StarBuddy } from '../components/Sky';
 import { theme } from '../theme';
 import { defaultExperience } from '../collections';
 import type { Experience } from '../types';
@@ -43,7 +44,7 @@ export default function WelcomeScreen({ onStart, onImport, busy }: Props) {
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Card style={styles.card}>
-          <View style={styles.mark}><Icon name="star" size={32} color={theme.purple} /></View>
+          <View style={styles.mark}><StarBuddy size={60} /></View>
           <Txt size={26} weight="800">欢迎来到星伴</Txt>
           <Txt color={theme.muted}>先认识一下这位小小成长家，让每一天的鼓励都属于你。</Txt>
           <View pointerEvents={disabled ? 'none' : 'auto'}>

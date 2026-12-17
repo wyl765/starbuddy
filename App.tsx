@@ -24,6 +24,8 @@ import WelcomeScreen from './src/screens/WelcomeScreen';
 import ExperienceEditor from './src/components/ExperienceEditor';
 import { CompanionArt } from './src/components/CompanionArt';
 import { DailyHarvest } from './src/components/CompletionFeedback';
+import { StarBuddy } from './src/components/Sky';
+import { chime } from './src/chime';
 
 type Tab = 'today' | 'rewards' | 'history' | 'settings';
 type Dialog = { kind: 'task'; task: Task | null } | { kind: 'reward'; reward: Reward | null } |
@@ -144,7 +146,10 @@ function StarApp() {
         result = taskCompletion(current, next, selectedDate, taskId);
         return next;
       }).then(() => {
-        if (result && generation === feedbackGeneration.current && selectedDate === getToday()) setFeedback({ ...result, id: generation });
+        if (result && generation === feedbackGeneration.current && selectedDate === getToday()) {
+          setFeedback({ ...result, id: generation });
+          chime(result.daily);
+        }
       }).catch((e: unknown) => showNotice(e instanceof Error ? e.message : '保存失败，请重试。', true))
         .finally(() => { taskPending.current = false; });
     };
@@ -186,10 +191,10 @@ function StarApp() {
       </View>}
       <View style={{ flex: 1 }}>
         <View style={[styles.topbar, { paddingHorizontal: desktop ? 36 : 20 }]}>
-          <View style={[common.row, { gap: 8 }]}>{!desktop && <Icon name="star" color={theme.purple} size={21} />}<Txt size={desktop ? 12 : 17} weight={desktop ? '400' : '800'} color={desktop ? theme.muted : theme.purpleDark}>{desktop ? tabs.find((t) => t.id === tab)?.sub + '  /  ' + tabs.find((t) => t.id === tab)?.label : '星伴'}</Txt></View>
+          <View style={[common.row, { gap: 6 }]}>{!desktop && <StarBuddy size={34}/>}<Txt size={desktop ? 12 : 18} weight={desktop ? '400' : '800'} color={desktop ? theme.muted : theme.purpleDark}>{desktop ? tabs.find((t) => t.id === tab)?.sub + '  /  ' + tabs.find((t) => t.id === tab)?.label : '星伴'}</Txt></View>
           <View style={[common.row, { gap: desktop ? 20 : 10 }]}><View style={[common.row, { gap: 5 }]}><View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: store.saving ? theme.yellow : theme.green }} /><Txt size={10} color={theme.muted}>{store.saving ? '正在保存' : '已保存在本机'}</Txt></View><Pressable onPress={() => parent ? lock() : guard(() => undefined)} accessibilityRole="button" accessibilityLabel={parent ? '锁定家长模式' : '进入家长模式'} style={styles.modePill}><Icon name={parent ? 'unlock' : 'lock'} size={12} color={theme.purple} /><Txt size={11} color={theme.purple}>{parent ? '家长模式' : '孩子模式'}</Txt></Pressable></View>
         </View>
-        <ScrollView ref={scrollRef} contentContainerStyle={{ padding: desktop ? 32 : 20, paddingTop: desktop ? 29 : 24, paddingBottom: 45 }} showsVerticalScrollIndicator={false}>
+        <ScrollView ref={scrollRef} contentContainerStyle={{ padding: desktop ? 32 : 15, paddingTop: desktop ? 29 : 10, paddingBottom: 45 }} showsVerticalScrollIndicator={false}>
           <View style={{ maxWidth: 1240, width: '100%', alignSelf: 'center' }}>
             {!!store.error && <View style={[common.error, { marginBottom: 18 }]}><Txt color={theme.red}>{store.error}</Txt><Button label="重新读取" variant="ghost" onPress={() => void store.load()} /></View>}
             {tab === 'today' && <TodayScreen data={data} date={selectedDate} parent={parent} saving={store.saving} reducedMotion={reducedMotion} feedback={feedback?.date === selectedDate ? feedback : null} onCustomize={() => { cancelFeedback(); setDialog({ kind: 'experience' }); }} onDate={(next) => { cancelFeedback(); setDate(next); }} onToggle={(id) => completeTask(id, selectedDate)}
@@ -216,7 +221,7 @@ const styles = StyleSheet.create({
   navItem: { minHeight: 51, borderRadius: 13, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', gap: 13 },
   sidebarQuote: { backgroundColor: '#FAF9FD', borderRadius: 17, padding: 19, marginTop: 35 },
   avatar: { width: 38, height: 38, borderRadius: 13, backgroundColor: '#FAF2E8', alignItems: 'center', justifyContent: 'center' },
-  topbar: { height: 71, borderBottomWidth: 1, borderColor: theme.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FCFCFE' },
+  topbar: { height: 59, borderBottomWidth: 1, borderColor: theme.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FCFCFE' },
   modePill: { minHeight: 38, borderRadius: 10, paddingHorizontal: 12, backgroundColor: theme.purpleLight, flexDirection: 'row', gap: 6, alignItems: 'center' },
   bottomNav: { backgroundColor: 'white', borderTopWidth: 1, borderColor: theme.line, flexDirection: 'row', paddingVertical: 8 },
   bottomItem: { flex: 1, minHeight: 49, alignItems: 'center', justifyContent: 'center', gap: 4 },

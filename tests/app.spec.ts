@@ -32,6 +32,19 @@ async function complete(page: Page) {
   }
 }
 
+test('mute and earned stickers survive reload without spending the reward', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: '关闭音效' }).click();
+  await complete(page);
+  await page.getByTestId('daily-harvest').waitFor();
+  await page.reload();
+  await expect(page.getByRole('button', { name: '开启音效' })).toBeVisible();
+  await page.getByRole('button', { name: '贴纸图鉴' }).click();
+  await expect(page.getByText('✓ 已点亮')).toHaveCount(2);
+  await expect(page.getByText('星宝 · 披风')).toBeVisible();
+  expect(getProgress(await saved(page)).balance).toBe(1);
+});
+
 test('first launch asks for a nickname before creating data and remembers it after reload', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');

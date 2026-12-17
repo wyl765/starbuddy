@@ -192,7 +192,7 @@ test('valid leap day and rest day records are accepted', () => {
   assert.deepEqual(validateData(data), data);
 });
 
-const malformed: Array<[string, () => unknown]> = [
+const malformed: [string, () => unknown][] = [
   ['null data', () => null],
   ['array data', () => []],
   ['non-plain object', () => new Date()],
