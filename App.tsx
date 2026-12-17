@@ -25,7 +25,8 @@ import ExperienceEditor from './src/components/ExperienceEditor';
 import { CompanionArt } from './src/components/CompanionArt';
 import { DailyHarvest } from './src/components/CompletionFeedback';
 import { StarBuddy } from './src/components/Sky';
-import { chime } from './src/chime';
+import { listenForSound, sound } from './src/chime';
+import { combo } from './src/soundControl';
 
 type Tab = 'today' | 'rewards' | 'history' | 'settings';
 type Dialog = { kind: 'task'; task: Task | null } | { kind: 'reward'; reward: Reward | null } |
@@ -43,6 +44,7 @@ export default function App() {
 }
 
 function StarApp() {
+  useEffect(listenForSound, []);
   const store = useAppData();
   const { data } = store;
   const [tab, setTab] = useState<Tab>('today');
@@ -87,7 +89,7 @@ function StarApp() {
     void store.commit(mutate).then(() => { if (message) showNotice(message); }).catch((e: unknown) => showNotice(e instanceof Error ? e.message : '保存失败，请重试。', true));
   };
   const navigate = (next: Tab) => {
-    const change = () => { cancelFeedback(); setTab(next); scrollRef.current?.scrollTo({ y: 0, animated: false }); };
+    const change = () => { if (tab !== next) sound.play('tab'); cancelFeedback(); setTab(next); scrollRef.current?.scrollTo({ y: 0, animated: false }); };
     if (next === 'settings') guard(change); else change();
   };
   useEffect(() => {
@@ -141,15 +143,20 @@ function StarApp() {
       cancelFeedback();
       const generation = feedbackGeneration.current;
       let result: Omit<CompletionFeedback, 'id'> | null = null;
+      let count = 0;
+      let undone = false;
       void store.commit((current) => {
         const next = toggleTask(current, selectedDate, taskId);
         result = taskCompletion(current, next, selectedDate, taskId);
+        count = next.days[selectedDate].completedIds.length;
+        undone = count < current.days[selectedDate].completedIds.length;
         return next;
       }).then(() => {
-        if (result && generation === feedbackGeneration.current && selectedDate === getToday()) {
+        if (generation !== feedbackGeneration.current || selectedDate !== getToday()) return;
+        if (result) {
           setFeedback({ ...result, id: generation });
-          chime(result.daily);
-        }
+          sound.play(combo(count));
+        } else if (undone) sound.play('undo');
       }).catch((e: unknown) => showNotice(e instanceof Error ? e.message : '保存失败，请重试。', true))
         .finally(() => { taskPending.current = false; });
     };
@@ -168,7 +175,11 @@ function StarApp() {
     if (dialog.kind === 'pin') return <Sheet title="设置家长密码" onClose={close}><PinForm onSave={async (hash) => { await store.commit((d) => ({ ...d, settings: { ...d.settings, parentPinHash: hash } })); showNotice('家长密码已保存，请妥善记住。'); }} onClose={close} /></Sheet>;
     if (dialog.kind === 'bonus' || dialog.kind === 'rest') {
       const day = data.days[dialog.date];
-      return <Sheet title={dialog.kind === 'bonus' ? '记录一个闪光时刻 ✨' : '给成长放个小假 ☁️'} subtitle={dialog.date} onClose={close}><ReasonForm kind={dialog.kind} collection={experience.collection} initial={dialog.kind === 'bonus' ? day.bonusReason : day.restReason} onSave={async (reason) => { await store.commit((d) => dialog.kind === 'bonus' ? setBonus(d, dialog.date, reason) : setRestDay(d, dialog.date, reason)); showNotice('这一天的记录已更新。'); }} onClose={close} /></Sheet>;
+      return <Sheet title={dialog.kind === 'bonus' ? '记录一个闪光时刻 ✨' : '给成长放个小假 ☁️'} subtitle={dialog.date} onClose={close}><ReasonForm kind={dialog.kind} collection={experience.collection} initial={dialog.kind === 'bonus' ? day.bonusReason : day.restReason} onSave={async (reason) => {
+        await store.commit((d) => dialog.kind === 'bonus' ? setBonus(d, dialog.date, reason) : setRestDay(d, dialog.date, reason));
+        if (dialog.kind === 'bonus' && reason && !day.bonusReason) sound.play('victory');
+        showNotice('这一天的记录已更新。');
+      }} onClose={close} /></Sheet>;
     }
     return null;
   };

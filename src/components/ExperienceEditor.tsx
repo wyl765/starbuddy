@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { sound } from '../chime';
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { collectionThemes, collections, getCompanionName } from '../collections';
 import { theme } from '../theme';
@@ -35,7 +36,7 @@ export default function ExperienceEditor({ initial, balance, onSave }: {
     if (pending.current) return;
     pending.current = true;
     setSaving(true); setError(''); Keyboard.dismiss();
-    try { await onSave({ collection: draft.collection, companionName: draft.companionName.trim(), reduceMotion: draft.reduceMotion }); }
+    try { await onSave({ collection: draft.collection, companionName: draft.companionName.trim(), reduceMotion: draft.reduceMotion }); sound.play('cheer'); }
     catch (e) { setError(e instanceof Error ? e.message : '装扮暂时没有保存，请再试一次。'); }
     finally { pending.current = false; setSaving(false); }
   };
@@ -49,7 +50,7 @@ export default function ExperienceEditor({ initial, balance, onSave }: {
       <Field label="给小伙伴起个名字（选填）" value={draft.companionName} onChangeText={(companionName) => setDraft({ ...draft, companionName })} placeholder={item.companionName} maxLength={12} />
     </View>
     <View style={common.between}>
-      <View style={{ flex: 1, gap: 5 }}><Txt weight="700" size={13}>减少动态效果</Txt><Txt size={12} color={theme.muted}>改用静态完成印章，也会尊重设备的减少动态设置。所有互动都没有音效。</Txt></View>
+      <View style={{ flex: 1, gap: 5 }}><Txt weight="700" size={13}>减少动态效果</Txt><Txt size={12} color={theme.muted}>改用静态完成印章，也会尊重设备的减少动态设置。音效可以在伙伴旁单独关闭。</Txt></View>
       <Toggle label="减少动态效果" value={draft.reduceMotion} disabled={saving} onValueChange={(reduceMotion) => setDraft({ ...draft, reduceMotion })} />
     </View>
     <View style={common.hint}><Txt size={12} color={theme.purpleDark}>只换装扮，不改变奖励价值。余额、打卡和兑换记录都保留，历史也会使用你选的主题。</Txt></View>

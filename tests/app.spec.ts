@@ -32,6 +32,29 @@ async function complete(page: Page) {
   }
 }
 
+test('sound preview plays a decoded local clip after a gesture without browser errors', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      start.apply(this, args);
+      if (this.buffer && this.context.state === 'running') performance.mark('clip-start');
+    };
+  });
+  await start(page);
+  const plays = () => page.evaluate(() => performance.getEntriesByName('clip-start').length);
+  await expect.poll(plays).toBeGreaterThan(0);
+  const before = await plays();
+  const preview = page.getByRole('button', { name: '试听音效' });
+  await preview.click();
+  await expect.poll(plays).toBeGreaterThan(before);
+  await page.getByRole('button', { name: '关闭音效' }).click();
+  await expect(preview).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
 test('mute and earned stickers survive reload without spending the reward', async ({ page }) => {
   await start(page);
   await page.getByRole('button', { name: '关闭音效' }).click();

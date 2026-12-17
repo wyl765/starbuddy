@@ -1,0 +1,21 @@
+export const bank = {
+  combo1: require('../assets/sounds/combo1.wav'),
+  combo2: require('../assets/sounds/combo2.wav'),
+  combo3: require('../assets/sounds/combo3.wav'),
+  combo4: require('../assets/sounds/combo4.wav'),
+  combo5: require('../assets/sounds/combo5.wav'),
+  combo6: require('../assets/sounds/combo6.wav'),
+  combo7: require('../assets/sounds/combo7.wav'),
+  combo8: require('../assets/sounds/combo8.wav'),
+  chirp: require('../assets/sounds/chirp.wav'),
+  cheer: require('../assets/sounds/cheer.wav'),
+  purr: require('../assets/sounds/purr.wav'),
+  flight: require('../assets/sounds/flight.wav'),
+  jar: require('../assets/sounds/jar.wav'),
+  victory: require('../assets/sounds/victory.wav'),
+  stamp: require('../assets/sounds/stamp.wav'),
+  tab: require('../assets/sounds/tab.wav'),
+  tap: require('../assets/sounds/tap.wav'),
+  undo: require('../assets/sounds/undo.wav'),
+};
+export type Sound = keyof typeof bank;

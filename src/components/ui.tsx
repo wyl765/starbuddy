@@ -1,4 +1,5 @@
 import React, { type ComponentProps, type ReactNode } from 'react';
+import { sound } from '../chime';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -50,7 +51,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, icon, st
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => { sound.play('tap'); onPress(); }}
       style={({ pressed }) => [styles.button, {
         backgroundColor: variant === 'primary' ? theme.purple : variant === 'secondary' ? theme.purpleLight : variant === 'danger' ? theme.redLight : 'transparent',
         opacity: disabled ? 0.45 : pressed ? 0.75 : 1,

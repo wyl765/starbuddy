@@ -28,7 +28,13 @@
       "themeColor": "#8070D9",
       "backgroundColor": "#F6F7FB"
     },
-    "plugins": ["expo-document-picker", "expo-sharing", "expo-font"],
+    "plugins": [
+      "expo-document-picker",
+      "expo-sharing",
+      "expo-font",
+      ["expo-audio", { "microphonePermission": false, "recordAudioAndroid": false, "enableBackgroundPlayback": false }],
+      "expo-asset"
+    ],
     "description": "陪伴每一个小小的成长。离线习惯打卡、星星奖励与心愿兑换。"
   }
 }

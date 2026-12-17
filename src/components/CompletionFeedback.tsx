@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, type ReactNode } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { collections, getCompanionName } from '../collections';
 import type { CompletionFeedback } from '../completion';
@@ -6,7 +6,8 @@ import type { Experience, Progress } from '../types';
 import { Collectible, CollectionScene, CompanionArt } from './CompanionArt';
 import { IconButton, Sheet, Txt, common } from './ui';
 import { Burst, Floating, Sky, StarBuddy } from './Sky';
-import { chime, isMuted, mute } from '../chime';
+import { sound } from '../chime';
+import { greeting } from '../soundControl';
 import { theme } from '../theme';
 
 const useNativeDriver = Platform.OS !== 'web';
@@ -49,8 +50,9 @@ export function CompanionPanel({ experience, feedback, reduced, onCustomize, res
 }) {
   const [wave, setWave] = useState({ count: 0, afterFeedback: 0 });
   const [album, setAlbum] = useState(false);
-  const [muted, setMuted] = useState(isMuted);
-  const [soundError, setSoundError] = useState(false);
+  const muted = useSyncExternalStore(sound.subscribe, sound.isMuted);
+  const soundError = useSyncExternalStore(sound.subscribe, sound.error);
+  const preview = useRef(0);
   const {width,height} = useWindowDimensions();
   const mini = height < 680 || width < 370;
   const size = mini ? 88 : width < 600 ? 138 : 164;
@@ -63,7 +65,7 @@ export function CompanionPanel({ experience, feedback, reduced, onCustomize, res
     <View style={[common.row,{justifyContent:'center',paddingHorizontal:mini?4:14,paddingVertical:mini?3:10,gap:mini?2:10}]}>
       <Sky/>
       <Pressable accessibilityRole="button" accessibilityLabel={`和${getCompanionName(experience)}击掌`} onPress={() => {
-        chime();
+        sound.play(greeting(wave.count));
         setWave(previous => ({count:previous.count+1,afterFeedback:feedback?.id ?? 0}));
       }}>
         <Floating reduced={reduced} jump={wave.count + (feedback?.id ?? 0)}>
@@ -74,19 +76,26 @@ export function CompanionPanel({ experience, feedback, reduced, onCustomize, res
       <View style={{flex:1,maxWidth:340,gap:mini?3:9}}>
         <View style={{backgroundColor:'white',borderRadius:19,borderBottomLeftRadius:4,paddingHorizontal:mini?8:14,paddingVertical:mini?4:10}}>
           <Txt size={mini?13:17} weight="800" color={theme.purpleDark}>{getCompanionName(experience)}陪着你</Txt>
-          <Txt size={mini?11:14} accessibilityLiveRegion="polite">{soundError ? '声音设置未能保存' : message}</Txt>
+          <Txt size={mini?11:14} accessibilityLiveRegion="polite">{soundError || message}</Txt>
         </View>
         <View style={[common.row,{gap:4}]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="贴纸图鉴" onPress={()=>setAlbum(true)} style={[styles.customize,{backgroundColor:'#ffdf76',flex:1.4}]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="贴纸图鉴" onPress={()=>{ sound.play('stamp'); setAlbum(true); }} style={[styles.customize,{backgroundColor:'#ffdf76',flex:1.4}]}>
             <Txt size={mini?11:13} weight="800" color="#654020">{mini?'图鉴':'✦ 贴纸图鉴'}</Txt>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="装扮我的小世界" onPress={onCustomize} style={[styles.customize,{flex:1}]}>
             <Txt size={mini?11:13} weight="700" color={theme.purpleDark}>装扮</Txt>
           </Pressable>
-          {Platform.OS==='web' && <View style={styles.customize}><IconButton icon={muted?'volume-x':'volume-2'} label={muted?'开启音效':'关闭音效'} color={theme.purpleDark} onPress={()=>{
-            try { mute(!muted); setMuted(!muted); setSoundError(false); if (muted) chime(); }
-            catch { setSoundError(true); }
-          }}/></View>}
+          <View style={styles.customize}><IconButton icon={muted?'volume-x':'volume-2'} label={muted?'开启音效':'关闭音效'} color={theme.purpleDark} onPress={()=>{
+            void sound.mute(!muted);
+            if (muted) sound.play('chirp');
+          }}/></View>
+          <Pressable accessibilityRole="button" accessibilityLabel="试听音效" disabled={muted}
+            style={[styles.customize,{opacity:muted?.55:1}]} onPress={()=>{
+              const samples = ['chirp','combo4','jar','purr','victory','cheer'] as const;
+              sound.play(samples[preview.current++ % samples.length]);
+            }}>
+            <Txt size={12} weight="700" color={theme.purpleDark}>试听</Txt>
+          </Pressable>
         </View>
       </View>
     </View>
@@ -106,11 +115,11 @@ export function CompanionPanel({ experience, feedback, reduced, onCustomize, res
       <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap:14,marginVertical:20}}>
         {stickers.map(([n,kind,name])=>{
           const open=earned>=n;
-          return <View key={kind} style={{width:width<400?'48%':'31%',alignItems:'center',borderRadius:20,paddingVertical:14,gap:5,backgroundColor:collections[kind].bg,borderWidth:2,borderColor:open?collections[kind].accent:collections[kind].line}}>
+          return <Pressable key={kind} disabled={!open} accessibilityRole="button" accessibilityLabel={`${name}，${open?'已点亮':'未点亮'}`} onPress={()=>sound.play(n ? 'victory' : 'stamp')} style={{width:width<400?'48%':'31%',alignItems:'center',borderRadius:20,paddingVertical:14,gap:5,backgroundColor:collections[kind].bg,borderWidth:2,borderColor:open?collections[kind].accent:collections[kind].line}}>
             <View style={{opacity:open?1:.43}}><CompanionArt kind={kind} size={70}/></View>
             <Txt weight="800">{name}</Txt>
             <Txt size={12} color={open?theme.green:theme.muted}>{open?'✓ 已点亮':`累计 ${n} ${item.unit}`}</Txt>
-          </View>;
+          </Pressable>;
         })}
       </View>
     </Sheet>}
@@ -133,10 +142,12 @@ export function DailyHarvest({ feedback, experience, balance, reduced, onClose }
     return () => clearTimeout(timer);
   }, [feedback.id, reduced]);
   useEffect(() => {
-    if (reduced) return;
+    const victory = setTimeout(() => sound.play('victory'), reduced ? 340 : 1690);
+    if (reduced) return () => clearTimeout(victory);
     const animation = Animated.timing(flight, { toValue: 1, duration: 1500, useNativeDriver });
-    animation.start();
-    return () => animation.stop();
+    const glide = setTimeout(() => sound.play('flight'), 350);
+    animation.start(({ finished }) => { if (finished) sound.play('jar'); });
+    return () => { clearTimeout(glide); clearTimeout(victory); animation.stop(); };
   }, [flight, reduced]);
   return <View testID="daily-harvest" pointerEvents="box-none" style={styles.harvest}>
     <View pointerEvents="box-none" style={{ width: '100%', maxWidth: 380 }}>
