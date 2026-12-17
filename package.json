@@ -38,7 +38,8 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/*.test.ts",
     "test:e2e": "playwright test",
-    "build:web": "expo export --platform web",
+    "build:web": "expo export --platform web --output-dir web-build",
+    "postbuild:web": "node -e \"require('node:fs').writeFileSync('web-build/.nojekyll', '')\"",
     "build:android": "expo run:android --variant release",
     "build:ios": "expo run:ios --configuration Release",
     "lint": "expo lint"

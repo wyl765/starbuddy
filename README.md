@@ -95,7 +95,8 @@ npm run build:ios
 # Android SDK + JDK + 已配置的模拟器/设备
 npm run build:android
 
-# 静态浏览器产物
+# GitHub Pages：将 web-build/ 全部内容（包括 .nojekyll）发布到 gh-pages 根目录
+# npm run build:web 使用 /starbuddy/，本地开发和 E2E 仍使用 /
 npm run build:web
 ```
 
