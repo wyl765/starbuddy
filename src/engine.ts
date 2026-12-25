@@ -49,9 +49,12 @@ export function createInitialData(childName: string, today = getToday()): AppDat
     settings: { penalty: { enabled: false, afterDays: 2, stars: 1 }, parentPinHash: null, goalRewardId: 'blind-box' },
   }, today);
 }
+export function hasFutureRecords(data: AppData, today = getToday()): boolean {
+  return data.startedOn > today || Object.keys(data.days).some((date) => date > today);
+}
 export function reconcile(data: AppData, today = getToday()): AppData {
   parseDate(data.startedOn); parseDate(today);
-  if (data.startedOn > today || Object.keys(data.days).some((d) => d > today)) throw new Error('设备日期早于已有记录，请检查系统日期后重试。');
+  if (hasFutureRecords(data, today)) throw new Error('设备日期早于已有记录，请检查系统日期后重试。');
   let date = data.startedOn;
   let days = data.days;
   let count = 0;
@@ -66,19 +69,25 @@ export function reconcile(data: AppData, today = getToday()): AppData {
   return days === data.days ? data : { ...data, days };
 }
 export function summarizeDay(day: DayRecord, today = getToday()): DaySummary {
-  const required = day.tasks.filter((t) => t.required);
-  const completedCount = required.filter((t) => day.completedIds.includes(t.id)).length;
-  const excusedCount = required.filter((t) => day.excusedIds.includes(t.id)).length;
-  const allComplete = !day.restReason && required.length > 0 && completedCount > 0 && completedCount + excusedCount === required.length;
-  const exempt = required.length > 0 && excusedCount === required.length;
+  const active = day.tasks.filter(t => !day.restReason && !day.excusedIds.includes(t.id));
+  const required = active.filter(t => t.required);
+  const optional = active.filter(t => !t.required);
+  const completed = (task: DayTask) => day.completedIds.includes(task.id);
+  const completedCount = required.filter(completed).length;
+  const excusedCount = day.tasks.filter(t => t.required).length - required.length;
+  const allComplete = required.length > 0 && completedCount === required.length;
+  const exempt = !required.length && excusedCount > 0;
   const baseStars = allComplete ? 1 : 0;
   const bonusStars = !day.restReason && day.bonusReason?.trim() ? 1 : 0;
   return {
+    optionalCount: optional.length, optionalDone: optional.filter(completed).length,
     requiredCount: required.length, completedCount, excusedCount, allComplete, baseStars, bonusStars, earned: baseStars + bonusStars,
     status: day.restReason || exempt ? 'rest' : !required.length ? 'unscheduled' : allComplete ? 'complete' : day.date < today ? 'missed' : 'pending',
   };
 }
 export function getProgress(input: AppData, today = getToday()): Progress {
+  // During a clock rollback, display the ledger as of its last recorded day.
+  if (hasFutureRecords(input, today)) today = Object.keys(input.days).reduce((last, d) => d > last ? d : last, input.startedOn);
   const data = reconcile(input, today);
   const entries: LedgerEntry[] = [];
   let balance = 0, totalEarned = 0, totalSpent = 0, totalPenalties = 0, completedDays = 0, streak = 0, missed = 0;
@@ -153,7 +162,7 @@ function reasonText(reason: string | null): string | null {
 }
 export function setRestDay(data: AppData, date: string, reason: string | null, today = getToday()): AppData {
   const value = reasonText(reason);
-  return changeDay(data, date, (day) => ({ ...day, restReason: value, bonusReason: value ? null : day.bonusReason }), today);
+  return changeDay(data, date, (day) => ({ ...day, restReason: value }), today);
 }
 export function setBonus(data: AppData, date: string, reason: string | null, today = getToday()): AppData {
   const value = reasonText(reason);

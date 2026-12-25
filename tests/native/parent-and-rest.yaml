@@ -89,17 +89,17 @@ appId: ${APP_ID}
 - tapOn: "取消请假"
 - tapOn: "今日计划"
 - scrollUntilVisible:
-    element: "1 / 2"
+    element: "2 / 2"
     direction: DOWN
-- assertVisible: "1 / 2"
+- assertVisible: "2 / 2"
 - takeScreenshot: native-rest-cancelled
 - tapOn: "今日计划"
 - scrollUntilVisible:
-    element: "为练习钢琴请假"
+    element: "为练琴请假"
     direction: DOWN
-- tapOn: "为练习钢琴请假"
-- assertVisible: "取消练习钢琴请假"
-- tapOn: "取消练习钢琴请假"
-- tapOn: "完成练习钢琴"
-- assertVisible: "取消完成练习钢琴"
+- tapOn: "为练琴请假"
+- assertVisible: "取消练琴请假"
+- tapOn: "取消练琴请假"
+- tapOn: "完成练琴"
+- assertVisible: "取消完成练琴"
 - takeScreenshot: native-single-task-exemption

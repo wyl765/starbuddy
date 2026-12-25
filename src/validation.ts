@@ -48,8 +48,8 @@ function byteLength(text: string): number {
   return bytes;
 }
 
-function checkSize(text: string): void {
-  if (text.length > MAX_BACKUP_BYTES || byteLength(text) > MAX_BACKUP_BYTES) {
+export function checkSize(text: string, reserve = 0): void {
+  if (text.length + reserve > MAX_BACKUP_BYTES || byteLength(text) + reserve > MAX_BACKUP_BYTES) {
     invalid('备份文件', '超过 5 MB，请使用较小的有效备份');
   }
 }
@@ -131,7 +131,7 @@ function calendarDate(input: unknown, path: string): string {
   return input;
 }
 
-function timestamp(input: unknown, path: string, now: Date): string {
+function timestamp(input: unknown, path: string): string {
   if (
     typeof input !== 'string' ||
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(input)
@@ -150,7 +150,6 @@ function timestamp(input: unknown, path: string, now: Date): string {
   if (offset && (Number(offset[1]) > 23 || Number(offset[2]) > 59)) invalid(path, '时区无效');
   const value = Date.parse(input);
   if (!Number.isFinite(value)) invalid(path, '时间无效');
-  if (value > now.getTime()) invalid(path, '不能是未来时间，请检查设备日期');
   return input;
 }
 
@@ -242,7 +241,6 @@ export function validateData(input: unknown): AppData {
   };
   const date = (value: unknown, path: string): string => {
     const result = calendarDate(value, path);
-    if (result > today) invalid(path, '不能是未来日期，请检查设备日期');
     if (result < cutoff) invalid(path, '历史记录不能超过 20 年');
     return result;
   };
@@ -262,8 +260,12 @@ export function validateData(input: unknown): AppData {
     minutes: integer(source.minutes, `${path}.minutes`, 0, 240),
     required: boolean(source.required, `${path}.required`),
   });
-  const source = object(input, 'data', [
+  const fields = object(input, 'data');
+  const hasRevision = Object.hasOwn(fields, 'revision');
+  const hasTour = Object.hasOwn(fields, 'tourPending');
+  const source = object(fields, 'data', [
     'schemaVersion', 'childName', 'startedOn', 'tasks', 'days', 'rewards', 'redemptions', 'settings',
+    ...(hasRevision ? ['revision'] : []), ...(hasTour ? ['tourPending'] : []),
   ]);
   if (source.schemaVersion !== 1) invalid('schemaVersion', '不受支持，请更新应用后重试');
   const startedOn = date(source.startedOn, 'startedOn');
@@ -323,7 +325,6 @@ export function validateData(input: unknown): AppData {
     if (excusedIds.some((taskId) => completed.has(taskId))) invalid(path, '完成和请假任务不能重叠');
     const restReason = day.restReason === null ? null : text(day.restReason, `${path}.restReason`, 100, true);
     const bonusReason = day.bonusReason === null ? null : text(day.bonusReason, `${path}.bonusReason`, 100, true);
-    if (restReason !== null && bonusReason !== null) invalid(path, '休息日不能获得额外奖励');
     days[key] = {
       date: recordedDate,
       tasks: snapshots,
@@ -350,6 +351,7 @@ export function validateData(input: unknown): AppData {
     }),
     'rewards',
   );
+  const lastDay = dayKeys.reduce((last, key) => key > last ? key : last, startedOn > today ? startedOn : today);
   const redemptions = unique(
     array(source.redemptions, 'redemptions', MAX_REDEMPTIONS).map((value, index): Redemption => {
       const path = `redemptions[${index}]`;
@@ -360,6 +362,7 @@ export function validateData(input: unknown): AppData {
       if (redemptionDate < startedOn) invalid(path, '不能早于开始日期');
       const refunded = boolean(redemption.refunded, `${path}.refunded`);
       const refundedOn = hasRefundDate ? date(redemption.refundedOn, `${path}.refundedOn`) : undefined;
+      if ((refundedOn ?? redemptionDate) > lastDay) invalid(path, '不能晚于最后记录日期');
       if (refundedOn && (!refunded || refundedOn < redemptionDate)) invalid(path, '退款日期只能用于已退款记录，且不能早于兑换日期');
       return {
         id: id(redemption.id, `${path}.id`),
@@ -368,7 +371,7 @@ export function validateData(input: unknown): AppData {
         icon: rewardIcon(redemption.icon, `${path}.icon`),
         cost: integer(redemption.cost, `${path}.cost`, 1, 999),
         date: redemptionDate,
-        createdAt: timestamp(redemption.createdAt, `${path}.createdAt`, now),
+        createdAt: timestamp(redemption.createdAt, `${path}.createdAt`),
         refunded,
         ...(refundedOn ? { refundedOn } : {}),
       };
@@ -406,6 +409,8 @@ export function validateData(input: unknown): AppData {
   }
   const data: AppData = {
     schemaVersion: 1,
+    ...(hasRevision ? { revision: integer(source.revision, 'revision', 0, Number.MAX_SAFE_INTEGER) } : {}),
+    ...(hasTour ? { tourPending: boolean(source.tourPending, 'tourPending') } : {}),
     childName: text(source.childName, 'childName', 20, true),
     startedOn,
     tasks,
@@ -414,8 +419,9 @@ export function validateData(input: unknown): AppData {
     redemptions,
     settings: { penalty: penalty(settings.penalty, 'settings.penalty'), parentPinHash, goalRewardId, ...(experience ? { experience } : {}) },
   };
-  checkSize(JSON.stringify(data));
-  validateLedger(data, today);
+  // Reserve the compact envelope and the largest local revision, even for legacy imports.
+  checkSize(JSON.stringify({ ...data, revision: Number.MAX_SAFE_INTEGER }), envelopeBytes);
+  validateLedger(data, lastDay);
   return data;
 }
 
@@ -431,18 +437,18 @@ export function parseBackup(text: string): AppData {
   const envelope = object(parsed, '备份文件', ['format', 'version', 'exportedAt', 'data']);
   if (envelope.format !== 'little-stars-backup') invalid('备份格式', '不受支持');
   if (envelope.version !== 1) invalid('备份版本', '不受支持，请更新应用后重试');
-  timestamp(envelope.exportedAt, 'exportedAt', new Date());
+  timestamp(envelope.exportedAt, 'exportedAt');
   return validateData(envelope.data);
 }
 
+function backupEnvelope(data: AppData | null) {
+  return { format: 'little-stars-backup', version: 1, exportedAt: new Date().toISOString(), data };
+}
+
+const envelopeBytes = JSON.stringify(backupEnvelope(null)).length - 'null'.length;
+
 export function serializeBackup(data: AppData): string {
-  const validated = validateData(data);
-  const text = JSON.stringify({
-    format: 'little-stars-backup',
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    data: validated,
-  }, null, 2);
+  const text = JSON.stringify(backupEnvelope(validateData(data)));
   checkSize(text);
   return text;
 }

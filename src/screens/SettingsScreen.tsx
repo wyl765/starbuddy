@@ -6,7 +6,8 @@ import { Button, Card, Icon, IconButton, Txt, common } from '../components/ui';
 import { getCollection, getExperience } from '../collections';
 import { Collectible, CompanionArt } from '../components/CompanionArt';
 
-export default function SettingsScreen({ data, onTask, onRules, onExport, onImport, onPin, onLock, busy }: {
+export default function SettingsScreen({ data, onReplay, onTask, onRules, onExport, onImport, onPin, onLock, busy }: {
+  onReplay: () => void;
   data: AppData; onTask: (task: Task | null) => void; onRules: () => void; onExport: () => void; onImport: () => void; onPin: () => void; onLock: () => void; busy: boolean;
 }) {
   const penalty = data.settings.penalty;
@@ -23,13 +24,15 @@ export default function SettingsScreen({ data, onTask, onRules, onExport, onImpo
       {data.tasks.some((t) => t.archived) && <View style={{ marginTop: 17, gap: 8 }}><Txt size={12} color={theme.muted}>已归档 · 点击可编辑并恢复</Txt><View style={common.wrap}>{data.tasks.filter((t) => t.archived).map((t) => <Button key={t.id} label={`${taskMeta[t.icon].emoji} ${t.title}`} variant="ghost" onPress={() => onTask(t)} />)}</View></View>}
     </Card>
     <Card>
-      <View style={common.between}><Txt size={18} weight="700">我们的小约定</Txt><Button label="调整规则" icon="sliders" onPress={onRules} variant="ghost" /></View>
+      <View style={common.between}><Txt size={18} weight="700">规则速览</Txt><Button label="调整规则" icon="sliders" onPress={onRules} variant="ghost" /></View>
       <View style={{ gap: 17, marginTop: 15 }}>{[
         ['star', `每天最多 2 ${collection.unit}${collection.name}`, '必做任务全部完成 +1，家长认可的额外表现 +1。'],
-        ['heart', '身体和心情，永远更重要', '整天请假或单项豁免不受罚；全部豁免不自动奖励。'],
+        ['heart', '身体和心情，永远更重要', '选做和请假项不计入必做。零必做不发基础奖励；整天请假暂停所有奖励，取消后恢复。'],
+        ['star', '积攒努力，兑现心愿', '累计收获让伙伴升级。礼品屋兑换只扣余额，不影响已解锁的装扮。'],
         ['minus-circle', penalty.enabled ? `每连续 ${penalty.afterDays} 个未完成日，扣 ${penalty.stars} ${collection.unit}${collection.name}` : `未完成不${collection.deduct}`, penalty.enabled ? `已开启约定${collection.deduct} · 只结算已结束日期 · 不扣到负数` : `默认用鼓励帮助坚持。也可以按家庭约定开启${collection.deduct}。`],
       ].map(([icon, title, description]) => <View key={title} style={[common.row, { alignItems: 'flex-start', gap: 13 }]}>{icon === 'star' ? <Collectible kind={getExperience(data).collection} size={22} /> : <Icon name={icon === 'heart' ? 'heart' : 'minus-circle'} color={theme.purple} size={19} />}<View style={{ flex: 1 }}><Txt weight="600" size={13}>{title}</Txt><Txt size={12} color={theme.muted} style={{ marginTop: 3 }}>{description}</Txt></View></View>)}</View>
       <Txt size={11} color={theme.purple} style={{ marginTop: 20 }}>{collection.deduct}规则调整从明天开始，不追溯历史。请假会中断连续未完成计数。</Txt>
+      <Button label="重看新手引导" variant="secondary" onPress={onReplay} style={{ marginTop: 14 }} />
     </Card>
     <Card>
       <View style={common.between}><Txt size={18} weight="700">家长保护</Txt><Icon name="shield" color={theme.purple} /></View>

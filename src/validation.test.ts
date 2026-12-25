@@ -65,10 +65,11 @@ function envelope(data: unknown, changes: Record<string, unknown> = {}): string 
   });
 }
 
-test('genuine data roundtrips through a versioned, pretty JSON backup', () => {
+test('genuine data roundtrips through a versioned compact JSON backup', () => {
   const data = fixture();
   const exported = serializeBackup(data);
-  assert.match(exported, /^\{\n  "format": "little-stars-backup",\n  "version": 1,/);
+  assert.equal(exported, JSON.stringify(JSON.parse(exported)));
+  assert.match(exported, /^\{"format":"little-stars-backup","version":1,/);
   assert.deepEqual(parseBackup(exported), data);
   assert.deepEqual(parseBackup(`\ufeff${exported}`), data);
   const initial = createInitialData('小星星');
@@ -247,7 +248,6 @@ const malformed: [string, () => unknown][] = [
   ['empty rest reason', () => withDay({ restReason: '' })],
   ['oversized bonus reason', () => withDay({ bonusReason: '赞'.repeat(101) })],
   ['oversized rest reason', () => withDay({ restReason: '休'.repeat(101) })],
-  ['bonus on rest day', () => withDay({ restReason: '休息', bonusReason: '奖励' })],
   ['zero penalty interval', () => ({ ...fixture(), settings: { ...fixture().settings, penalty: { enabled: true, afterDays: 0, stars: 1 } } })],
   ['below minimum penalty interval', () => ({ ...fixture(), settings: { ...fixture().settings, penalty: { enabled: true, afterDays: 1, stars: 1 } } })],
   ['oversized penalty interval', () => ({ ...fixture(), settings: { ...fixture().settings, penalty: { enabled: true, afterDays: 15, stars: 1 } } })],
@@ -303,7 +303,7 @@ test('rejects malformed or duplicate redemption snapshots', () => {
     { cost: -1 }, { cost: Infinity }, { cost: 0.1 }, { cost: 1000 }, { date: '2999-01-01' },
     { date: yesterday }, { createdAt: '2025-02-30T00:00:00.000Z' },
     { createdAt: '2025-01-01' }, { createdAt: '2025-01-01T24:00:00Z' },
-    { createdAt: '2025-01-01T00:00:00+99:00' }, { createdAt: '2999-01-01T00:00:00Z' },
+    { createdAt: '2025-01-01T00:00:00+99:00' },
     { refunded: 'false' }, { rewardId: '' }, { title: '' }, { title: '礼'.repeat(31) },
   ]) {
     assert.throws(() => validateData({ ...data, redemptions: [{ ...redemption, ...patch }] }), /数据校验失败/);
@@ -311,13 +311,17 @@ test('rejects malformed or duplicate redemption snapshots', () => {
   assert.throws(() => validateData({ ...data, redemptions: [redemption, redemption] }), /重复 ID/);
 });
 
-test('rejects broken, raw, unsupported and future-dated backup envelopes', () => {
+test('accepts timestamps ahead of the device clock and preserves suspended praise', () => {
+  const data = withDay({ restReason: '休息', bonusReason: '奖励' });
+  assert.deepEqual(parseBackup(envelope(data, { exportedAt: '2999-01-01T00:00:00Z' })), data);
+});
+test('rejects broken, raw and unsupported backup envelopes', () => {
   assert.throws(() => parseBackup('{no json'), /不是有效的 JSON/);
   assert.throws(() => parseBackup(''), /不是有效的 JSON/);
   assert.throws(() => parseBackup(JSON.stringify(fixture())), /字段缺失/);
   for (const changes of [
     { format: 'other-app' }, { version: 2 }, { version: '1' },
-    { exportedAt: 'not-a-date' }, { exportedAt: '2999-01-01T00:00:00Z' }, { extra: 'unexpected' },
+    { exportedAt: 'not-a-date' }, { extra: 'unexpected' },
   ]) {
     assert.throws(() => parseBackup(envelope(fixture(), changes)), /数据校验失败/);
   }

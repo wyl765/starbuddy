@@ -10,6 +10,7 @@ import { Collectible, CollectionScene } from '../components/CompanionArt';
 import { CompanionPanel, TaskPulse } from '../components/CompletionFeedback';
 
 interface Props {
+  guide?: React.ReactNode;
   data: AppData;
   date: string;
   onDate: (date: string) => void;
@@ -27,7 +28,7 @@ interface Props {
   onCustomize: () => void;
 }
 
-export default function TodayScreen({ data, date, onDate, onToggle, onExcuse, onBonus, onRest, onRewards, onManage, onHistory, parent, saving, reducedMotion, feedback, onCustomize }: Props) {
+export default function TodayScreen({ guide, data, date, onDate, onToggle, onExcuse, onBonus, onRest, onRewards, onManage, onHistory, parent, saving, reducedMotion, feedback, onCustomize }: Props) {
   const { width } = useWindowDimensions();
   const compact = width < 760;
   const smallPhone = width < 380;
@@ -42,8 +43,7 @@ export default function TodayScreen({ data, date, onDate, onToggle, onExcuse, on
   const weekStart = addDays(date, -((dateObject.getDay() + 6) % 7));
   const week = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
   const goal = data.rewards.find((r) => r.id === data.settings.goalRewardId && !r.archived) ?? data.rewards.find((r) => !r.archived);
-  const done = day.completedIds.length;
-  const all = day.tasks.length;
+  const { completedCount: done, requiredCount: all, optionalCount, optionalDone } = summary;
   const isToday = date === today;
   const goalPercent = goal ? Math.min(1, progress.balance / goal.cost) : 0;
   const weekday = ['日', '一', '二', '三', '四', '五', '六'][dateObject.getDay()];
@@ -59,15 +59,19 @@ export default function TodayScreen({ data, date, onDate, onToggle, onExcuse, on
     <View style={{ flexDirection: twoColumns ? 'row' : 'column', gap: 24, alignItems: 'stretch' }}>
       <View style={{ flex: twoColumns ? 1 : undefined, gap: compact ? 14 : 22 }}>
         <CompanionPanel progress={progress} remaining={goal ? goal.cost - progress.balance : undefined} onRewards={onRewards} experience={experience} feedback={feedback} reduced={reducedMotion} onCustomize={onCustomize} resting={!!day.restReason} />
-        <Card style={{ padding: 0, borderWidth: 0, backgroundColor: 'transparent', boxShadow:'none' }}>
+        {guide}
+        <Card style={guide ? { padding: 9, borderWidth: 2, borderColor: theme.purple } : { padding: 0, borderWidth: 0, backgroundColor: 'transparent', boxShadow:'none' }}>
           <View style={[common.between, { marginBottom: 5 }]}>
-            <View style={[common.row, { gap: 9 }]}><Txt size={18} weight="800">{isToday ? '今日小任务' : '这一天的任务'}</Txt><View style={styles.counter}><Txt size={11} color={theme.purple} weight="700">{done}/{all}</Txt></View></View>
+            <Txt size={18} weight="800">{isToday ? '今日小任务' : '这一天的任务'}</Txt>
             <IconButton icon="sliders" label="管理任务" onPress={onManage} />
           </View>
-          <Txt size={12} color={theme.muted}>{day.restReason ? '好好休息，也是成长的一部分。' : all === 0 ? '今天没有安排任务，享受自由时光吧。' : summary.allComplete ? '全部必做任务已完成，真为你骄傲！' : `完成全部必做任务，就能收获 1 ${collection.unit}${collection.name}。`}</Txt>
+          <Txt size={13} weight="700" color={theme.purpleDark}>{day.restReason ? '整天请假 · 不发奖励，也不扣除' : !all
+            ? `${summary.excusedCount ? '必做全请假' : '自由日'} · 不发基础奖励，也不扣除`
+            : `${isToday ? '今日' : '当日'}必做 ${done}/${all} · ${summary.allComplete ? '已获基础奖励' : '全部完成得'} 1 ${collection.unit}${collection.name}`}</Txt>
+          {!!optionalCount && <Txt size={12} color={theme.muted} style={{ marginTop: 4 }}>额外挑战 {optionalDone}/{optionalCount} · 自愿参加</Txt>}
           {day.restReason && <View style={[common.hint, { marginTop: 16, flexDirection: 'row', gap: 10 }]}><Txt>☁️</Txt><Txt size={13} color={theme.purpleDark} style={{ flex: 1 }}>休息日 · {day.restReason}{'\n'}这一天不计入连续未完成，也不会{collection.deduct}。</Txt></View>}
-          {!!all && !day.restReason && <View accessibilityRole="progressbar" accessibilityLabel={isToday?'今日能量':'当日能量'} accessibilityValue={{min:0,max:all,now:done}} style={{flexDirection:'row',gap:5,marginVertical:10}}>
-            {day.tasks.map((task,index)=><View key={task.id} style={{flex:1,height:9,borderRadius:5,backgroundColor:index<done?'#18b69c':'#d9e0f4'}}/>)}
+          {!!all && !day.restReason && <View accessibilityRole="progressbar" accessibilityLabel={isToday?'今日能量':'当日能量'} aria-valuemin={0} aria-valuemax={all} aria-valuenow={done} accessibilityValue={{min:0,max:all,now:done}} style={{flexDirection:'row',gap:5,marginVertical:10}}>
+            {Array.from({length:all},(_,index)=><View key={index} style={{flex:1,height:9,borderRadius:5,backgroundColor:index<done?'#18b69c':'#d9e0f4'}}/>)}
           </View>}
           <View style={{ gap: 7 }}>
             {day.tasks.map(task => {
@@ -113,11 +117,11 @@ export default function TodayScreen({ data, date, onDate, onToggle, onExcuse, on
           </View>
         </Card>
 
-        <Pressable onPress={onBonus} accessibilityRole="button" accessibilityLabel={day.bonusReason ? '查看或撤回额外奖励' : `奖励一${collection.unit}额外${collection.name}`} style={({ pressed }) => [styles.bonus, { opacity: pressed ? 0.7 : 1, backgroundColor: collection.bg, borderColor: collection.line }]}>
+        {!day.restReason && <Pressable onPress={onBonus} accessibilityRole="button" accessibilityLabel={day.bonusReason ? '查看或撤回额外奖励' : `奖励一${collection.unit}额外${collection.name}`} style={({ pressed }) => [styles.bonus, { opacity: pressed ? 0.7 : 1, backgroundColor: collection.bg, borderColor: collection.line }]}>
           <View style={styles.bonusIcon}><Txt size={23}>✨</Txt></View>
           <View style={{ flex: 1, gap: 4 }}><Txt size={14} weight="700" color={collection.color}>{day.bonusReason ? '今天有一份特别的闪光' : '今天还有什么闪光时刻？'}</Txt><Txt size={12} color={collection.color}>{day.bonusReason ?? `主动帮忙、特别认真……让家长再奖励一${collection.unit}${collection.name}。`}</Txt></View>
           <View style={[styles.bonusBadge, { backgroundColor: 'white' }]}><Txt color={collection.color} size={12} weight="700">+1 {collection.symbol}</Txt></View>
-        </Pressable>
+        </Pressable>}
         <View style={[common.between, { paddingHorizontal: 5, flexWrap: 'wrap' }]}>
           <View style={[common.row, { gap: 6 }]}><Icon name="heart" size={13} color={theme.subtle} /><Txt size={11} color={theme.muted}>状态不好也没关系，照顾自己同样重要。</Txt></View>
           <Pressable onPress={onRest} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}><Txt size={12} color={theme.purple}>{day.restReason ? '管理休息日' : '请个假，休息一下'} →</Txt></Pressable>
@@ -160,7 +164,6 @@ const styles = StyleSheet.create({
   dateLabel: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, backgroundColor: '#EEEFF5', paddingHorizontal: 13, paddingVertical: 8, borderRadius: 10 },
   day: { flex: 1, minHeight: 88, borderRadius: 15, alignItems: 'center', justifyContent: 'center', gap: 3 },
   dayActive: { backgroundColor: theme.purple },
-  counter: { backgroundColor: theme.purpleLight, paddingHorizontal: 9, paddingVertical: 2, borderRadius: 7 },
   task: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 84, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 22, marginVertical: 3, backgroundColor:'white', borderWidth:1, borderColor:'#dfe5f5',boxShadow:'0 4px 0 #dce3f5' },
   taskIcon: { width: 50, height: 50, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   checkTarget: { width: 54, minHeight: 60, gap: 3, alignItems: 'center', justifyContent: 'center' },

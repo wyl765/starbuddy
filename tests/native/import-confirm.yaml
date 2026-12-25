@@ -15,9 +15,9 @@ appId: ${APP_ID}
 - assertVisible: "完成Native QA Task"
 - tapOn: "今日计划"
 - scrollUntilVisible:
-    element: "1 / 2"
+    element: "2 / 2"
     direction: DOWN
-- assertVisible: "1 / 2"
+- assertVisible: "2 / 2"
 - takeScreenshot: native-import-complete
 - stopApp
 - launchApp:
@@ -30,7 +30,7 @@ appId: ${APP_ID}
     visible: "今日小任务"
     timeout: 60000
 - scrollUntilVisible:
-    element: "1 / 2"
+    element: "2 / 2"
     direction: DOWN
-- assertVisible: "1 / 2"
+- assertVisible: "2 / 2"
 - takeScreenshot: native-import-persisted

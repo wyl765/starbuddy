@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { exportBackup, pickBackup } from './src/backup';
 import { readRecoveryBackup } from './src/storage';
-import { createInitialData, getProgress, getToday, redeemReward, refundRedemption, saveReward, saveTask, setBonus, setRestDay, setTaskExcused, toggleTask } from './src/engine';
+import { getProgress, getToday, hasFutureRecords, redeemReward, refundRedemption, saveReward, saveTask, setBonus, setRestDay, setTaskExcused, toggleTask } from './src/engine';
 import { theme } from './src/theme';
 import { useAppData } from './src/useAppData';
 import { collections, defaultExperience, getCollection, getExperience } from './src/collections';
@@ -48,6 +48,8 @@ function StarApp() {
   const store = useAppData();
   const { data } = store;
   const [tab, setTab] = useState<Tab>('today');
+  const [tourStep, setTourStep] = useState(0);
+  const [replaying, setReplaying] = useState(false);
   const [date, setDate] = useState(getToday());
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [parent, setParent] = useState(false);
@@ -75,6 +77,13 @@ function StarApp() {
     setTab((t) => t === 'settings' ? 'today' : t);
     if (parentTimer.current) clearTimeout(parentTimer.current);
   }, [cancelFeedback]);
+  useEffect(() => {
+    if (!store.syncEpoch && !store.readOnly) return;
+    lock();
+    afterUnlock.current = null;
+    setReplaying(false);
+    setTourStep(0);
+  }, [store.syncEpoch, store.readOnly, lock]);
   const unlock = () => {
     setParent(true); close();
     if (parentTimer.current) clearTimeout(parentTimer.current);
@@ -186,16 +195,61 @@ function StarApp() {
   const noticeView = notice && <View accessibilityRole="alert" style={[styles.notice, { backgroundColor: notice.error ? '#FCECEE' : '#EEF7F0', borderColor: notice.error ? '#F0D8DD' : '#DDECE1' }]}><Icon name={notice.error ? 'alert-circle' : 'check-circle'} size={18} color={notice.error ? theme.red : theme.green} /><Txt color={notice.error ? theme.red : '#5D8F73'} size={13} style={{ flex: 1 }}>{notice.message}</Txt><IconButton icon="x" label="关闭提示" onPress={() => setNotice(null)} /></View>;
 
   if (store.loading) return <Loading />;
-  if (!data && !store.error) return <><WelcomeScreen onStart={async (childName, selected) => { const initial = createInitialData(childName); await store.replace({ ...initial, settings: { ...initial.settings, experience: selected } }); }} onImport={() => void importFile()} busy={transferBusy || store.saving || dialog !== null} />{noticeView}{dialogView()}</>;
+  if (!data && !store.error) return <><WelcomeScreen onStart={async (initial, quick) => {
+    setTourStep(0);
+    await store.replace({ ...initial, tourPending: !quick });
+  }} onImport={() => void importFile()} busy={transferBusy || store.saving || dialog !== null} />{noticeView}{dialogView()}</>;
   if (!data) return <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg, justifyContent: 'center', padding: 24 }}><Card style={{ maxWidth: 520, width: '100%', alignSelf: 'center', gap: 17 }}><Txt size={28}>🛟</Txt><Txt size={21} weight="700">记录暂时无法打开</Txt><Txt color={theme.muted}>{store.error}</Txt><Txt size={12} color={theme.muted}>为保护已有数据，我们没有创建空白记录或覆盖原文件。</Txt><Button label="重新读取" onPress={() => void store.load()} /><Button label="从本机安全副本恢复" variant="secondary" onPress={() => void recovery()} /><Button label="导入备份文件" variant="ghost" onPress={() => void importFile()} /></Card>{noticeView}{dialogView()}</SafeAreaView>;
-  const selectedDate = data.days[date] ? date : getToday();
+  if (store.readOnly || hasFutureRecords(data)) {
+    const dates = Object.keys(data.days).sort();
+    const last = dates[dates.length - 1];
+    const shown = data.days[date] ? date : last;
+    const index = dates.indexOf(shown);
+    const day = data.days[shown];
+    return <SafeAreaView style={styles.root}><ScrollView contentContainerStyle={{ padding: 18 }}>
+      <Card style={{ gap: 14, maxWidth: 520, width: '100%', alignSelf: 'center' }}>
+        <Txt size={22} weight="800" accessibilityRole="alert">设备日期早于已有记录</Txt>
+        <Txt>最新记录是 {last}。当前仅可查看，原始记录不会被覆盖。请校准系统日期和时区，星伴会自动恢复。</Txt>
+        <Button label="导出完整备份" onPress={() => guard(() => void exportFile())} disabled={transferBusy} />
+        <View style={common.between}>
+          <IconButton icon="chevron-left" label="前一天" disabled={index <= 0} onPress={() => setDate(dates[index - 1])} />
+          <Txt weight="700">{shown} · 只读</Txt>
+          <IconButton icon="chevron-right" label="后一天" disabled={index >= dates.length - 1} onPress={() => setDate(dates[index + 1])} />
+        </View>
+        {day?.tasks.map(t => <Txt key={t.id}>{day.excusedIds.includes(t.id) ? '请假' : day.completedIds.includes(t.id) ? '已完成' : '未完成'} · {t.title}</Txt>)}
+        {day?.restReason && <Txt>整天请假：{day.restReason}</Txt>}
+        {day?.bonusReason && <Txt>家长表扬：{day.bonusReason}</Txt>}
+        {!!store.error && <Txt color={theme.red}>{store.error}</Txt>}
+      </Card>
+    </ScrollView>{noticeView}{dialog?.kind === 'gate' && dialogView()}</SafeAreaView>;
+  }
+  const selectedDate = data.days[date] ? date : data.days[getToday()] ? getToday() : data.startedOn;
+  const touring = (data.tourPending || replaying) && tab === 'today' && selectedDate === getToday();
+  const target = touring ? [null, 'rewards', 'settings'][tourStep] : null;
+  const finishTour = () => {
+    setReplaying(false);
+    if (data.tourPending) act(d => ({ ...d, tourPending: false }));
+  };
+  const guide = touring && <View style={styles.guide}>
+    <Txt accessibilityLiveRegion="polite" weight="700" color={theme.purpleDark} size={13}>
+      {tourStep + 1} / 3　{[
+        `和孩子一起点一下试试！全部必做打完，就能获得今天的 1 ${collection.unit}${collection.name}。`,
+        `攒够${collection.name}，来${collection.shortName}礼品屋兑换刚才约好的心愿。`,
+        '家长设置里可以改任务、请假、给额外表扬。建议顺手设 4 位 PIN，防止孩子误点。',
+      ][tourStep]}
+    </Txt>
+    <View style={common.between}>
+      <Button label="跳过导览" variant="ghost" onPress={finishTour} disabled={store.saving} />
+      <Button label={tourStep === 2 ? '知道啦' : '下一步'} onPress={tourStep === 2 ? finishTour : () => setTourStep(tourStep + 1)} disabled={store.saving} />
+    </View>
+  </View>;
   return <SafeAreaView style={styles.root} edges={['top', 'left', 'right', 'bottom']}>
     <StatusBar style="dark" />
     <View style={{ flex: 1, flexDirection: 'row' }}>
       {desktop && <View style={styles.sidebar}>
         <View style={styles.brand}><View style={styles.brandMark}><Icon name="star" color="white" size={25} /></View><View><Txt size={23} weight="800" color="#5F5387">星伴</Txt><Txt size={8} weight="700" color="#B5ABC8" style={{ letterSpacing: 2 }}>LITTLE STEPS</Txt></View></View>
         <Txt size={10} color={theme.subtle} style={{ paddingHorizontal: 18, marginBottom: 15, letterSpacing: 1 }}>每一天，都有小小的进步</Txt>
-        <View style={{ gap: 8 }}>{tabs.map((item) => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: tab === item.id }} onPress={() => navigate(item.id)} style={[styles.navItem, tab === item.id && { backgroundColor: theme.purpleLight }]}><Icon name={item.icon} color={tab === item.id ? theme.purple : '#9C9DB0'} size={19} /><Txt weight={tab === item.id ? '700' : '500'} size={14} color={tab === item.id ? theme.purpleDark : '#85889D'}>{item.label}</Txt>{item.id === 'settings' && !parent && <Icon name="lock" size={11} color={theme.subtle} />}</Pressable>)}</View>
+        <View style={{ gap: 8 }}>{tabs.map((item) => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: tab === item.id }} onPress={() => navigate(item.id)} style={[styles.navItem, tab === item.id && { backgroundColor: theme.purpleLight }, target === item.id && styles.focus]}><Icon name={item.icon} color={tab === item.id ? theme.purple : '#9C9DB0'} size={19} /><Txt weight={tab === item.id ? '700' : '500'} size={14} color={tab === item.id ? theme.purpleDark : '#85889D'}>{item.label}</Txt>{item.id === 'settings' && !parent && <Icon name="lock" size={11} color={theme.subtle} />}</Pressable>)}</View>
         <View style={{ flex: 1 }} />
         <View style={styles.sidebarQuote}><Txt size={27}>🌷</Txt><Txt size={12} color="#A09AAE" style={{ lineHeight: 23, marginTop: 7 }}>成长不是一场比赛，{'\n'}而是一段温柔的旅程。</Txt></View>
         <View style={[common.row, { gap: 10, paddingHorizontal: 12, marginTop: 28, paddingBottom: 4 }]}><View style={styles.avatar}><CompanionArt kind={experience.collection} size={38} /></View><View style={{ flex: 1 }}><Txt size={12} weight="600">{data.childName}的成长日记</Txt><Txt size={10} color={theme.muted}>{parent ? '家长模式已解锁' : '今天也在好好长大'}</Txt></View></View>
@@ -205,17 +259,21 @@ function StarApp() {
           <View style={[common.row, { gap: 6 }]}>{!desktop && <StarBuddy size={34}/>}<Txt size={desktop ? 12 : 18} weight={desktop ? '400' : '800'} color={desktop ? theme.muted : theme.purpleDark}>{desktop ? tabs.find((t) => t.id === tab)?.sub + '  /  ' + tabs.find((t) => t.id === tab)?.label : '星伴'}</Txt></View>
           <View style={[common.row, { gap: desktop ? 20 : 10 }]}><View style={[common.row, { gap: 5 }]}><View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: store.saving ? theme.yellow : theme.green }} /><Txt size={10} color={theme.muted}>{store.saving ? '正在保存' : '已保存在本机'}</Txt></View><Pressable onPress={() => parent ? lock() : guard(() => undefined)} accessibilityRole="button" accessibilityLabel={parent ? '锁定家长模式' : '进入家长模式'} style={styles.modePill}><Icon name={parent ? 'unlock' : 'lock'} size={12} color={theme.purple} /><Txt size={11} color={theme.purple}>{parent ? '家长模式' : '孩子模式'}</Txt></Pressable></View>
         </View>
+        {desktop && target && guide}
         <ScrollView ref={scrollRef} contentContainerStyle={{ padding: desktop ? 32 : 15, paddingTop: desktop ? 29 : 10, paddingBottom: 45 }} showsVerticalScrollIndicator={false}>
           <View style={{ maxWidth: 1240, width: '100%', alignSelf: 'center' }}>
             {!!store.error && <View style={[common.error, { marginBottom: 18 }]}><Txt color={theme.red}>{store.error}</Txt><Button label="重新读取" variant="ghost" onPress={() => void store.load()} /></View>}
-            {tab === 'today' && <TodayScreen data={data} date={selectedDate} parent={parent} saving={store.saving} reducedMotion={reducedMotion} feedback={feedback?.date === selectedDate ? feedback : null} onCustomize={() => { cancelFeedback(); setDialog({ kind: 'experience' }); }} onDate={(next) => { cancelFeedback(); setDate(next); }} onToggle={(id) => completeTask(id, selectedDate)}
+            {tab === 'today' && <TodayScreen guide={tourStep === 0 && guide} data={data} date={selectedDate} parent={parent} saving={store.saving} reducedMotion={reducedMotion} feedback={feedback?.date === selectedDate ? feedback : null} onCustomize={() => { cancelFeedback(); setDialog({ kind: 'experience' }); }} onDate={(next) => { cancelFeedback(); setDate(next); }} onToggle={(id) => completeTask(id, selectedDate)}
               onExcuse={(id) => guard(() => { cancelFeedback(); act((d) => setTaskExcused(d, selectedDate, id, !d.days[selectedDate].excusedIds.includes(id)), '单项请假已更新。'); })} onBonus={() => { cancelFeedback(); guard(() => setDialog({ kind: 'bonus', date: selectedDate })); }} onRest={() => { cancelFeedback(); guard(() => setDialog({ kind: 'rest', date: selectedDate })); }} onRewards={() => navigate('rewards')} onManage={() => navigate('settings')} onHistory={() => navigate('history')} />}
             {tab === 'rewards' && <RewardsScreen data={data} parent={parent} onEdit={editReward} onRedeem={redeem} onGoal={(id) => act((d) => ({ ...d, settings: { ...d.settings, goalRewardId: id } }), '小心愿已经设好了，一起加油！')} onRefund={refund} />}
             {tab === 'history' && <HistoryScreen data={data} onSelectDate={(d) => { setDate(d); navigate('today'); }} />}
-            {tab === 'settings' && parent && <SettingsScreen data={data} onTask={editTask} onRules={() => setDialog({ kind: 'rules' })} onExport={() => void exportFile()} onImport={() => void importFile()} onPin={() => setDialog({ kind: 'pin' })} onLock={lock} busy={transferBusy || store.saving} />}
+            {tab === 'settings' && parent && <SettingsScreen data={data} onReplay={() => {
+              lock(); setDate(getToday()); setTourStep(0); setReplaying(true); navigate('today');
+            }} onTask={editTask} onRules={() => setDialog({ kind: 'rules' })} onExport={() => void exportFile()} onImport={() => void importFile()} onPin={() => setDialog({ kind: 'pin' })} onLock={lock} busy={transferBusy || store.saving} />}
           </View>
         </ScrollView>
-        {!desktop && <View style={styles.bottomNav}>{tabs.map((item) => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.label} onPress={() => navigate(item.id)} style={styles.bottomItem}><Icon name={item.icon} size={20} color={tab === item.id ? theme.purple : theme.muted} /><Txt size={10} color={tab === item.id ? theme.purple : theme.muted} weight={tab === item.id ? '700' : '400'}>{item.label}</Txt></Pressable>)}</View>}
+        {!desktop && target && guide}
+        {!desktop && <View style={styles.bottomNav}>{tabs.map((item) => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: tab === item.id }} onPress={() => navigate(item.id)} style={[styles.bottomItem, target === item.id && styles.focus]}><Icon name={item.icon} size={20} color={tab === item.id ? theme.purple : theme.muted} /><Txt size={10} color={tab === item.id ? theme.purple : theme.muted} weight={tab === item.id ? '700' : '400'}>{item.label}</Txt></Pressable>)}</View>}
       </View>
     </View>
     {tab === 'today' && !dialog && feedback?.daily && feedback.date === selectedDate && selectedDate === getToday() && <DailyHarvest key={feedback.id} feedback={feedback} experience={experience} balance={getProgress(data).balance} reduced={reducedMotion} onClose={() => setFeedback(null)} />}
@@ -225,6 +283,8 @@ function StarApp() {
 }
 
 const styles = StyleSheet.create({
+  guide: { padding: 13, gap: 8, borderRadius: 20, backgroundColor: '#FFF7DF', borderWidth: 1, borderColor: '#EAC875' },
+  focus: { borderWidth: 2, borderColor: theme.purple, backgroundColor: theme.yellowLight, borderRadius: 14 },
   root: { flex: 1, backgroundColor: theme.bg },
   sidebar: { width: 214, backgroundColor: 'white', borderRightWidth: 1, borderColor: theme.line, padding: 18, paddingTop: 34 },
   brand: { flexDirection: 'row', gap: 12, alignItems: 'center', paddingHorizontal: 12, marginBottom: 40 },

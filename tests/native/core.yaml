@@ -22,34 +22,40 @@ appId: ${APP_ID}
     id: "field-孩子的名字或昵称"
 - inputText: "Stella"
 - runFlow: dismiss-keyboard.yaml
-- runFlow:
-    when:
-      visible: "开始我的成长旅程"
-    commands:
-      - tapOn: "开始我的成长旅程"
+- scrollUntilVisible:
+    element: "下一步"
+    direction: DOWN
+- tapOn: "下一步"
+- tapOn: "练琴 20 分钟"
+- tapOn: "英语听力 15 分钟"
+- scrollUntilVisible:
+    element: "开启星伴"
+    direction: DOWN
+- tapOn: "开启星伴"
+- tapOn: "跳过导览"
 - extendedWaitUntil:
     visible: "今日小任务"
     timeout: 60000
 - assertVisible: "今日小任务"
-- assertVisible: "完成阅读时光"
+- assertVisible: "完成每日阅读"
 - takeScreenshot: native-home
 - scrollUntilVisible:
-    element: "完成阅读时光"
+    element: "完成每日阅读"
     direction: DOWN
-- tapOn: "完成阅读时光"
-- assertVisible: "取消完成阅读时光"
+- tapOn: "完成每日阅读"
+- assertVisible: "取消完成每日阅读"
 - scrollUntilVisible:
-    element: "完成练习钢琴"
+    element: "完成练琴"
     direction: DOWN
-- tapOn: "完成练习钢琴"
+- tapOn: "完成练琴"
 - scrollUntilVisible:
-    element: "完成英语小课堂"
+    element: "完成英语听力"
     direction: DOWN
-- tapOn: "完成英语小课堂"
+- tapOn: "完成英语听力"
 - scrollUntilVisible:
-    element: "完成快乐运动"
-    direction: DOWN
-- tapOn: "完成快乐运动"
+    element: "完成收拾书包"
+    direction: UP
+- tapOn: "完成收拾书包"
 - scrollUntilVisible:
     element: "奖励一颗额外星星"
     direction: DOWN
@@ -60,7 +66,7 @@ appId: ${APP_ID}
 - assertVisible: "查看或撤回额外奖励"
 - takeScreenshot: native-earned-stars
 - tapOn: "星星礼品屋"
-- tapOn: "编辑一个惊喜盲盒"
+- tapOn: "编辑挑一张小贴纸"
 - scrollUntilVisible:
     element:
       id: "field-兑换需要的星星"
@@ -97,9 +103,9 @@ appId: ${APP_ID}
     visible: "今日小任务"
     timeout: 60000
 - scrollUntilVisible:
-    element: "取消完成阅读时光"
+    element: "取消完成每日阅读"
     direction: DOWN
-- assertVisible: "取消完成阅读时光"
+- assertVisible: "取消完成每日阅读"
 - scrollUntilVisible:
     element: "查看或撤回额外奖励"
     direction: DOWN

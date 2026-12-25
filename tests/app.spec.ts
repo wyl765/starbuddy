@@ -1,19 +1,28 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { addDays, createInitialData, getProgress, getToday } from '../src/engine';
 import { parseBackup, serializeBackup } from '../src/validation';
 import type { AppData } from '../src/types';
 
 const key = '@little-stars/data/v1';
+const errors: string[] = [];
+test.beforeEach(({ context }) => {
+  errors.length = 0;
+  context.on('weberror', event => errors.push(event.error().message));
+  context.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+});
+test.afterEach(() => { expect(errors).toEqual([]); });
 async function saved(page: Page): Promise<AppData> {
   return page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), key);
 }
 async function start(page: Page) {
+  // Exercise existing four-task households independently of the new lightweight defaults.
+  await page.addInitScript(({ key, data }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(data));
+  }, { key, data: createInitialData('小星') });
   await page.goto('/');
-  await expect(page.getByText('欢迎来到星伴', { exact: true })).toBeVisible();
-  await page.getByLabel('孩子的名字或昵称', { exact: true }).fill('小星');
-  await page.getByRole('button', { name: '开始我的成长旅程', exact: true }).click();
   await expect(page.getByText('今日小任务', { exact: true })).toBeVisible();
 }
 async function unlock(page: Page) {
@@ -30,7 +39,108 @@ async function complete(page: Page) {
     await page.getByRole('button', { name: `完成${title}`, exact: true }).click();
     await expect(page.getByRole('button', { name: `取消完成${title}`, exact: true })).toBeVisible();
   }
+
 }
+
+test.describe('FRE / P0', () => {
+  async function capture(page: Page, name: string) {
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (process.env.STARBUDDY_SHOTS) {
+      await page.screenshot({ path: join(process.env.STARBUDDY_SHOTS, `${name}.png`), animations: 'disabled' });
+    }
+  }
+
+  test('手机建档按勾选初始化，导览可完成、重看和跳过', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByLabel('孩子的名字或昵称').fill('小满');
+    await page.getByText('欢迎来到星伴').click();
+    await capture(page, '01-认识星伴');
+    await page.getByRole('button', { name: '下一步' }).click();
+    await expect(page.getByRole('checkbox')).toHaveCount(8);
+    await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(2);
+    await page.getByRole('checkbox', { name: '收拾书包' }).click();
+    await page.getByRole('checkbox', { name: '早睡不拖拉' }).click();
+    await page.getByRole('radio', { name: /周末选全家餐厅/ }).click();
+    await capture(page, '02-习惯和心愿');
+    await page.getByRole('button', { name: '开启星伴' }).click();
+    await expect(page.getByText(/和孩子一起点一下/)).toBeInViewport();
+    await capture(page, '03-首页导览');
+    const initial = await saved(page);
+    expect(initial.tasks.map(t => t.id)).toEqual(['reading', 'sleep']);
+    expect(initial.settings.goalRewardId).toBe('restaurant');
+    await page.getByRole('button', { name: '完成每日阅读', exact: true }).click();
+    await page.getByRole('button', { name: '下一步' }).click();
+    await expect(page.getByText(/兑换刚才约好的心愿/)).toBeVisible();
+    await page.getByRole('button', { name: '下一步' }).click();
+    await expect(page.getByText(/建议顺手设 4 位 PIN/)).toBeVisible();
+    await page.getByRole('button', { name: '知道啦' }).click();
+    await expect(page.getByText('跳过导览')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByText('今日小任务')).toBeVisible();
+    await expect(page.getByText('跳过导览')).toHaveCount(0);
+    const before = await saved(page);
+    await settings(page);
+    await page.getByRole('button', { name: '重看新手引导' }).click();
+    await page.getByRole('button', { name: '跳过导览' }).click();
+    await expect(page.getByText('跳过导览')).toHaveCount(0);
+    expect(await saved(page)).toEqual(before);
+  });
+
+  test('手机必做进度与额外挑战分开显示', async ({ page }) => {
+    const data = createInitialData('小满');
+    const day = data.days[getToday()];
+    day.tasks[1].required = data.tasks[1].required = false;
+    day.completedIds = ['reading', 'english', 'exercise'];
+    await page.addInitScript(({ key, data }) => localStorage.setItem(key, JSON.stringify(data)), { key, data });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await expect(page.getByText(/今日必做 3\/3 · 已获/)).toBeVisible();
+    await expect(page.getByText('额外挑战 0/1 · 自愿参加')).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: '今日能量' })).toHaveAttribute('aria-valuemax', '3');
+    await capture(page, '04-今日必做与选做');
+  });
+
+  test('多标签同步，错过通知的旧标签也不能覆盖新记录', async ({ page, context }) => {
+    await start(page);
+    const other = await context.newPage();
+    await other.goto('/');
+    await expect(other.getByText('今日小任务')).toBeVisible();
+    await page.getByRole('button', { name: '完成阅读时光', exact: true }).click();
+    await expect(other.getByRole('button', { name: '取消完成阅读时光' })).toBeVisible();
+    const newer = await saved(other);
+    newer.childName = '小满';
+    newer.revision = 2;
+    await other.evaluate(({ key, newer }) => localStorage.setItem(key, JSON.stringify(newer)), { key, newer });
+    await other.getByRole('button', { name: '完成练习钢琴', exact: true }).click();
+    await expect(other.getByText(/其他标签页已更新/).first()).toBeVisible();
+    await expect(other.getByText(/你好，小满/)).toBeVisible();
+    expect(await saved(page)).toEqual(newer);
+  });
+
+  test('设备回拨只读、导出不改原件，校准后自动恢复', async ({ page }) => {
+    const today = getToday();
+    await page.clock.install({ time: new Date(`${today}T12:00:00`) });
+    await start(page);
+    const before = await saved(page);
+    await page.clock.setSystemTime(new Date(`${addDays(today, -1)}T12:00:00`));
+    await page.clock.fastForward(31000);
+    await expect(page.getByText('设备日期早于已有记录')).toBeVisible();
+    await expect(page.getByRole('checkbox')).toHaveCount(0);
+    const wait = page.waitForEvent('download');
+    await page.getByRole('button', { name: '导出完整备份' }).click();
+    await unlock(page);
+    const file = await wait;
+    expect(parseBackup(await readFile(await file.path(), 'utf8'))).toEqual(before);
+    expect(await saved(page)).toEqual(before);
+    await page.clock.setSystemTime(new Date(`${today}T12:00:00`));
+    await page.clock.fastForward(31000);
+    await expect(page.getByText('今日小任务')).toBeVisible();
+    await page.getByRole('button', { name: '完成阅读时光', exact: true }).click();
+    await expect(page.getByRole('button', { name: '取消完成阅读时光' })).toBeVisible();
+  });
+});
 
 test('sound preview plays a decoded local clip after a gesture without browser errors', async ({ page }) => {
   const errors: string[] = [];
@@ -43,7 +153,9 @@ test('sound preview plays a decoded local clip after a gesture without browser e
       if (this.buffer && this.context.state === 'running') performance.mark('clip-start');
     };
   });
-  await start(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: '快速体验' }).click();
+  await expect(page.getByText('今日小任务')).toBeVisible();
   const plays = () => page.evaluate(() => performance.getEntriesByName('clip-start').length);
   await expect.poll(plays).toBeGreaterThan(0);
   const before = await plays();
@@ -75,17 +187,18 @@ test('first launch asks for a nickname before creating data and remembers it aft
   const name = page.getByLabel('孩子的名字或昵称', { exact: true });
   await expect(name).toHaveValue('');
   expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
-  await page.getByRole('button', { name: '开始我的成长旅程', exact: true }).click();
+  await page.getByRole('button', { name: '下一步', exact: true }).click();
   await expect(page.getByText('请填写孩子的名字或昵称。', { exact: true })).toBeVisible();
   await name.fill('   ');
-  await page.getByRole('button', { name: '开始我的成长旅程', exact: true }).click();
+  await page.getByRole('button', { name: '下一步', exact: true }).click();
   await expect(page.getByText('请填写孩子的名字或昵称。', { exact: true })).toBeVisible();
   await name.fill('尚未保存');
   await page.reload();
   await expect(name).toHaveValue('');
   expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
   await name.fill('  小芽  ');
-  await page.getByRole('button', { name: '开始我的成长旅程', exact: true }).click();
+  await page.getByRole('button', { name: '下一步', exact: true }).click();
+  await page.getByRole('button', { name: '开启星伴' }).click();
   await expect(page.getByText('你好，小芽', { exact: false })).toBeVisible();
   expect((await saved(page)).childName).toBe('小芽');
   expect(getProgress(await saved(page)).balance).toBe(0);
@@ -109,13 +222,13 @@ test('a failed first save preserves the nickname and allows retry without enteri
       return original.call(this, storageKey, value);
     };
   }, key);
-  await page.getByRole('button', { name: '开始我的成长旅程', exact: true }).click();
+  await page.getByRole('button', { name: '快速体验', exact: true }).click();
   await expect(page.getByText('保存失败，已有数据已保留', { exact: false })).toBeVisible();
   await expect(page.getByLabel('孩子的名字或昵称', { exact: true })).toHaveValue('小芽');
   await expect(page.getByText('今日小任务', { exact: true })).toHaveCount(0);
   expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
   await page.evaluate(() => localStorage.removeItem('fail-initial-save'));
-  await page.getByRole('button', { name: '开始我的成长旅程', exact: true }).click();
+  await page.getByRole('button', { name: '快速体验', exact: true }).click();
   await expect(page.getByText('你好，小芽', { exact: false })).toBeVisible();
   expect((await saved(page)).childName).toBe('小芽');
 });
@@ -139,7 +252,7 @@ test('first launch can restore a backup without creating a temporary profile', a
   await choose();
   await page.getByRole('button', { name: '确认替换并导入', exact: true }).click();
   await expect(page.getByText('你好，小果', { exact: false })).toBeVisible();
-  expect(await saved(page)).toEqual(backup);
+  expect(await saved(page)).toEqual({ ...backup, revision: 1 });
 });
 
 test('existing records including the old default nickname are not reset or sent through onboarding', async ({ page }) => {
@@ -178,7 +291,7 @@ test('illness rest and single-task exemptions are reversible without extra stars
   await unlock(page);
   await page.getByRole('button', { name: '生病了，好好休息', exact: true }).click();
   await page.getByRole('button', { name: '确认休息', exact: true }).click();
-  await expect(page.getByText('好好休息，也是成长的一部分。', { exact: true })).toBeVisible();
+  await expect(page.getByText('整天请假 · 不发奖励，也不扣除')).toBeVisible();
   expect(getProgress(await saved(page)).balance).toBe(0);
   await page.getByText('管理休息日', { exact: false }).click();
   await page.getByRole('button', { name: '取消请假', exact: true }).click();
@@ -459,7 +572,7 @@ test('a failed local save keeps the prior data and clearly reports the failure',
     };
   }, key);
   await page.getByRole('button', { name: '完成阅读时光', exact: true }).click();
-  await expect(page.getByText('保存失败，无法确认本地状态', { exact: false })).toBeVisible();
+  await expect(page.getByText('保存失败，已有数据已保留', { exact: false })).toBeVisible();
   expect((await saved(page)).days[getToday()].completedIds).toEqual([]);
   await expect(page.getByRole('button', { name: '完成阅读时光', exact: true })).toBeVisible();
   await expect(page.getByTestId('task-completion-feedback')).toHaveCount(0);
@@ -476,9 +589,10 @@ test('one collection choice pairs a companion, customizes without parent access,
   await expect(page.getByRole('radio')).toHaveCount(6);
   await page.getByRole('radio', { name: '收集小红花', exact: true }).click();
   await expect(page.getByText('小花精灵会陪你一起攒小花。', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '开始我的成长旅程', exact: true }).click();
+  await page.getByRole('button', { name: '快速体验', exact: true }).click();
   await expect(page.getByText('小花精灵陪着你', { exact: true })).toBeVisible();
-  await complete(page);
+  await page.getByRole('button', { name: '完成每日阅读', exact: true }).click();
+  await page.getByRole('button', { name: '完成收拾书包', exact: true }).click();
   await expect(page.getByTestId('daily-harvest')).toContainText('+1 朵小花');
   await page.getByRole('button', { name: '收起收获庆祝', exact: true }).click();
   await page.getByRole('button', { name: '装扮我的小世界', exact: true }).click();
@@ -499,7 +613,7 @@ test('one collection choice pairs a companion, customizes without parent access,
   await expect(page.getByText('恐龙贴纸小账本', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '贴纸礼品屋', exact: true }).click();
   await expect(page.getByText('可以使用的恐龙贴纸', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '编辑一个惊喜盲盒', exact: true }).click();
+  await page.getByRole('button', { name: '编辑挑一张小贴纸', exact: true }).click();
   await unlock(page);
   await page.getByLabel('兑换需要的恐龙贴纸', { exact: true }).fill('1');
   await page.getByRole('button', { name: '保存', exact: true }).click();
@@ -573,7 +687,7 @@ for (const { collection, label, buddy, unit, width, height } of [
     const art = await artwork(buddy);
     expect(art).not.toEqual(oldArt);
     const changed = await saved(page);
-    expect(changed).toEqual({ ...before, settings: { ...before.settings, experience: { collection, companionName: '', reduceMotion: true } } });
+    expect(changed).toEqual({ ...before, revision: 1, settings: { ...before.settings, experience: { collection, companionName: '', reduceMotion: true } } });
     expect(getProgress(changed)).toEqual(getProgress(before));
     expect(parseBackup(serializeBackup(changed))).toEqual(changed);
     await page.reload();

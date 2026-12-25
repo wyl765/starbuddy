@@ -103,15 +103,39 @@ test('optional tasks and partial exemptions do not block base; all excused never
   assert.equal(getProgress(data, date).balance, 0);
   assert.equal(summarizeDay(data.days[date], date).status, 'rest');
 });
-test('rest clears bonus, preserves checks, blocks checkins, restores base on un-rest', () => {
+test('rest suspends the bonus and restores the exact ledger on return', () => {
   let data = setBonus(complete(createInitialData('小星', date)), date, '帮忙', date);
+  const before = getProgress(data, date);
   data = setRestDay(data, date, '生病', date);
+  assert.equal(data.days[date].bonusReason, '帮忙');
   assert.equal(getProgress(data, date).balance, 0);
   assert.equal(data.days[date].completedIds.length, 4);
   assert.throws(() => toggleTask(data, date, 'reading', date));
   assert.throws(() => setBonus(data, date, '帮忙', date));
   data = setRestDay(data, date, null, date);
-  assert.equal(getProgress(data, date).balance, 1);
+  assert.deepEqual(getProgress(data, date), before);
+});
+test('optional and excused tasks never inflate the earning denominator', () => {
+  let data = createInitialData('小星', date);
+  data = saveTask(data, { ...data.tasks[0], required: false }, date);
+  data = setTaskExcused(data, date, 'piano', true, date);
+  for (const id of ['english', 'exercise']) data = toggleTask(data, date, id, date);
+  const summary = summarizeDay(data.days[date], date);
+  assert.deepEqual([summary.completedCount, summary.requiredCount, summary.optionalDone, summary.optionalCount, summary.baseStars], [2, 2, 0, 1, 1]);
+  data = toggleTask(data, date, 'reading', date);
+  for (const id of ['english', 'exercise']) data = setTaskExcused(data, date, id, true, date);
+  const exempt = summarizeDay(data.days[date], date);
+  assert.deepEqual([exempt.requiredCount, exempt.optionalDone, exempt.status, exempt.baseStars], [0, 1, 'rest', 0]);
+  const optional = summarizeDay({ ...data.days[date], tasks: [data.days[date].tasks[0]], excusedIds: [] }, date);
+  assert.equal(optional.status, 'unscheduled');
+  assert.equal(optional.baseStars, 0);
+});
+test('clock rollback allows ledger reads but not reconciliation or edits', () => {
+  const data = complete(createInitialData('小星', date));
+  const earlier = addDays(date, -1);
+  assert.deepEqual(getProgress(data, earlier), getProgress(data, date));
+  assert.throws(() => reconcile(data, earlier), /设备日期/);
+  assert.throws(() => toggleTask(data, date, 'reading', earlier));
 });
 function penaltyData() {
   let data = createInitialData('小星', date);

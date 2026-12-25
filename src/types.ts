@@ -72,6 +72,8 @@ export interface Redemption {
 
 export interface AppData {
   schemaVersion: 1;
+  revision?: number;
+  tourPending?: boolean;
   childName: string;
   startedOn: LocalDate;
   tasks: Task[];
@@ -87,6 +89,8 @@ export interface AppData {
 }
 
 export interface DaySummary {
+  optionalCount: number;
+  optionalDone: number;
   requiredCount: number;
   completedCount: number;
   excusedCount: number;
