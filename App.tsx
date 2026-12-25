@@ -152,6 +152,7 @@ function StarApp() {
   const completeTask = (taskId: string, selectedDate: string) => {
     const action = () => {
       if (taskPending.current) return;
+      sound.unlock();
       taskPending.current = true;
       cancelFeedback();
       const generation = feedbackGeneration.current;
@@ -277,7 +278,8 @@ function StarApp() {
         <ScrollView ref={scrollRef} contentContainerStyle={{ padding: desktop ? 32 : 15, paddingTop: desktop ? 29 : 10, paddingBottom: 45 }} showsVerticalScrollIndicator={false}>
           <View key={family.activeChildId} style={{ maxWidth: 1240, width: '100%', alignSelf: 'center' }}>
             {!!store.error && <View style={[common.error, { marginBottom: 18 }]}><Txt color={theme.red}>{store.error}</Txt><Button label="重新读取" variant="ghost" onPress={() => void store.load()} /></View>}
-            {tab === 'today' && <TodayScreen onMute={muted => {
+            {tab === 'today' && <TodayScreen key={`${selectedDate}:${store.syncEpoch}`} onMute={muted => {
+              if (!muted) sound.unlock(true);
               void store.updateFamily(f => ({ ...f, settings: { ...f.settings, muted } }))
                 .then(() => { if (!muted) sound.play('chirp'); }).catch(e => showNotice(e.message, true));
             }} guide={tourStep === 0 && guide} data={data} date={selectedDate} parent={parent} saving={store.saving} reducedMotion={reducedMotion} feedback={feedback?.date === selectedDate ? feedback : null} onCustomize={() => { cancelFeedback(); setDialog({ kind: 'experience' }); }} onDate={(next) => { cancelFeedback(); setDate(next); }} onToggle={(id) => completeTask(id, selectedDate)}

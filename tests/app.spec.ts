@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { addDays, createInitialData, getProgress, getToday, reconcile } from '../src/engine';
 import { parseBackup, serializeBackup, validateFamily } from '../src/validation';
-import { childData, updateActive } from '../src/migration';
+import { childData, migrate, toChild, updateActive } from '../src/migration';
 import type { AppData } from '../src/types';
 
 const key = '@little-stars/data/v1';
@@ -12,6 +12,7 @@ const errors: string[] = [];
 test.beforeEach(({ context }) => {
   errors.length = 0;
   context.on('weberror', event => errors.push(event.error().message));
+  context.on('response', response => { if (response.status() === 404) errors.push(response.url()); });
   context.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
 });
 test.afterEach(() => { expect(errors).toEqual([]); });
@@ -243,7 +244,7 @@ test('sound preview plays a decoded local clip after a gesture without browser e
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
       start.apply(this, args);
-      if (this.buffer && this.context.state === 'running') performance.mark('clip-start');
+      if (this.buffer && this.buffer.length > 1 && this.context.state === 'running') performance.mark('clip-start');
     };
   });
   await page.goto('/');
@@ -258,6 +259,110 @@ test('sound preview plays a decoded local clip after a gesture without browser e
   await page.getByRole('button', { name: '关闭音效' }).click();
   await expect(preview).toBeDisabled();
   expect(errors).toEqual([]);
+});
+
+test('音频解码失败时，击掌、试听、打卡与满贯仍启动非静音合成音', async ({ page }) => {
+  await page.route(/\.wav(?:\?|$)/, route => route.fulfill({ status: 200, contentType: 'audio/wav', body: 'invalid' }));
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      start.apply(this, args);
+      if (this.buffer?.getChannelData(0).some(v => Math.abs(v) > .01)) {
+        performance.mark('tone');
+        if (this.buffer.duration > .69) performance.mark('fanfare');
+      }
+    };
+  });
+  await start(page);
+  const plays = () => page.evaluate(() => performance.getEntriesByName('tone').length);
+  await page.getByRole('button', { name: /和.*击掌/ }).click();
+  await expect.poll(plays).toBe(1);
+  await page.getByRole('button', { name: '试听音效' }).click();
+  await expect.poll(plays).toBe(2);
+  await complete(page);
+  await expect.poll(() => page.evaluate(() => performance.getEntriesByName('fanfare').length)).toBe(1);
+  expect(await plays()).toBeGreaterThanOrEqual(7);
+});
+
+test('专注计时：暂停、重置、后台恢复、三声提示和归零打卡', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      start.apply(this, args);
+      if (this.buffer && this.buffer.length > 1 && this.buffer.getChannelData(0).some(v => Math.abs(v) > .01)) {
+        const root = document.documentElement;
+        root.dataset.plays = String(Number(root.dataset.plays ?? 0) + 1);
+      }
+    };
+  });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const plays = () => page.evaluate(() => Number(document.documentElement.dataset.plays ?? 0));
+  async function shot(name: string) {
+    const dir = process.env.TIMER_SHOTS;
+    if (dir) await page.screenshot({ path: join(dir, `${name}.png`), animations: 'disabled' });
+  }
+  await start(page);
+  await expect(button('计时：阅读时光')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await shot('01-带计时按钮的任务页');
+  await button('计时：阅读时光').click();
+  await button('开始计时').click();
+  await page.clock.fastForward(785000);
+  await expect(page.getByText(/^16:5\d$/)).toBeVisible();
+  await shot('02-专注倒计时运行中');
+  await button('暂停').click();
+  const paused = await page.getByText(/^16:5\d$/).innerText();
+  await page.clock.fastForward(60000);
+  await expect(page.getByText(paused)).toBeVisible();
+  await button('继续计时').click();
+  await button('重置').click();
+  await expect(page.getByText('30:00')).toBeVisible();
+  await button('开始计时').click();
+  const before = await plays();
+  expect(before).toBe(5);
+  await page.clock.fastForward(1797200);
+  for (const n of [3, 2, 1, 0]) {
+    await expect(page.getByText(`00:0${n}`, { exact: true })).toBeVisible();
+    await expect.poll(plays).toBe(before + 4 - n);
+    await page.clock.fastForward(1000);
+  }
+  await shot('03-倒计时完成打卡提示');
+  await button('时间到！点这里打卡领星').click();
+  await expect(button('取消完成阅读时光')).toBeVisible();
+  await expect(button('计时：阅读时光')).toHaveCount(0);
+  await expect.poll(plays).toBe(before + 5);
+});
+
+test('同任务 ID 换娃从头计时，静音期间无计时音，支持直接打卡', async ({ page, context }) => {
+  const family = migrate(createInitialData('小星'));
+  family.children.push(toChild(createInitialData('小满'), 'second'));
+  family.settings.muted = true;
+  await page.addInitScript(({ key, family }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(family));
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      performance.mark('unexpected');
+      start.apply(this, args);
+    };
+  }, { key, family });
+  await page.goto('/');
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await click('计时：阅读时光');
+  await click('开始计时');
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.getByRole('button', { name: '切换到小满' }).click();
+  await expect(page.getByText('暂停', { exact: true })).toHaveCount(0);
+  await other.close();
+  await expect(page.getByText(/你好，小满/)).toBeVisible();
+  await click('计时：阅读时光');
+  await expect(page.getByText('30:00')).toBeVisible();
+  await click('直接完成打卡');
+  await expect(page.getByRole('button', { name: '取消完成阅读时光' })).toBeVisible();
+  expect((await savedFamily(page)).children[0].days[getToday()].completedIds).toEqual([]);
+  expect(await page.evaluate(() => performance.getEntriesByName('unexpected').length)).toBe(0);
 });
 
 test('mute and earned stickers survive reload without spending the reward', async ({ page }) => {

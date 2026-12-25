@@ -9,6 +9,7 @@ dist/
 dist-native/
 test-results/
 playwright-report/
+frontend-design_*/
 web-build/
 expo-env.d.ts
 

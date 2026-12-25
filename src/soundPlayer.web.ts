@@ -1,25 +1,33 @@
 import { Asset } from 'expo-asset';
 import { bank, type Sound } from './soundBank';
+import { activate, audioUrl, synth } from './webAudio';
 
 let context: AudioContext | undefined;
-const buffers = new Map<Sound, Promise<AudioBuffer>>();
+const buffers = new Map<Sound, AudioBuffer>();
+const loading = new Set<Sound>();
 const voices = new Set<AudioBufferSourceNode>();
 let generation = 0;
 
-function load(ctx: AudioContext, sound: Sound) {
-  const cached = buffers.get(sound);
-  if (cached) return cached;
-  const buffer = fetch(Asset.fromModule(bank[sound]).uri)
-    .then(response => response.arrayBuffer())
-    .then(bytes => ctx.decodeAudioData(bytes))
-    .catch(error => { buffers.delete(sound); throw error; });
-  buffers.set(sound, buffer);
-  return buffer;
+async function load(ctx: AudioContext, sound: Sound) {
+  if (buffers.has(sound) || loading.has(sound)) return;
+  loading.add(sound);
+  try {
+    const response = await fetch(audioUrl(Asset.fromModule(bank[sound]).uri, document.baseURI));
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    buffers.set(sound, await ctx.decodeAudioData(await response.arrayBuffer()));
+  } catch (error) {
+    console.warn(`音效 ${sound} 改用合成音`, error);
+  } finally {
+    loading.delete(sound);
+  }
 }
 
-async function unlock() {
-  const ctx = context ??= new AudioContext();
-  if (ctx.state !== 'running') await ctx.resume();
+export async function unlock() {
+  const previous = context;
+  const ctx = context = previous && previous.state !== 'closed' ? previous : new AudioContext();
+  const resumed = activate(ctx);
+  if (ctx !== previous) for (const name of Object.keys(bank) as Sound[]) void load(ctx, name);
+  await resumed;
   return ctx;
 }
 
@@ -45,9 +53,10 @@ export function stop() {
 
 export async function play(sound: Sound) {
   const token = generation;
-  const ctx = await unlock();
-  const buffer = await load(ctx, sound);
+  const ctx = context?.state === 'running' ? context : await unlock();
   if (token !== generation) return;
+  const buffer = buffers.get(sound) ?? synth(ctx, sound);
+  void load(ctx, sound);
   if (voices.size >= 4) {
     const oldest = voices.values().next().value;
     if (oldest) { oldest.stop(); voices.delete(oldest); }

@@ -1,4 +1,8 @@
 export const bank = {
+  timerStart: require('../assets/sounds/timerStart.wav'),
+  timerSoft: require('../assets/sounds/timerSoft.wav'),
+  timerTick: require('../assets/sounds/timerTick.wav'),
+  timerEnd: require('../assets/sounds/timerEnd.wav'),
   combo1: require('../assets/sounds/combo1.wav'),
   combo2: require('../assets/sounds/combo2.wav'),
   combo3: require('../assets/sounds/combo3.wav'),

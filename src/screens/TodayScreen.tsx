@@ -2,7 +2,9 @@ import React from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { addDays, getProgress, getToday, summarizeDay } from '../engine';
 import { rewardMeta, taskMeta, theme } from '../theme';
-import type { AppData } from '../types';
+import type { AppData, DayTask } from '../types';
+import { FocusTimer } from '../components/FocusTimer';
+import { timerTarget } from '../countdown';
 import { Button, Card, Icon, IconButton, Txt, common } from '../components/ui';
 import { getCollection, getExperience } from '../collections';
 import type { CompletionFeedback } from '../completion';
@@ -46,9 +48,13 @@ export default function TodayScreen({ onMute, guide, data, date, onDate, onToggl
   const goal = data.rewards.find((r) => r.id === data.settings.goalRewardId && !r.archived) ?? data.rewards.find((r) => !r.archived);
   const { completedCount: done, requiredCount: all, optionalCount, optionalDone } = summary;
   const isToday = date === today;
+  const [selected, select] = React.useState<DayTask | null>(null);
+  const target = isToday && timerTarget(day, selected);
   const goalPercent = goal ? Math.min(1, progress.balance / goal.cost) : 0;
   const weekday = ['日', '一', '二', '三', '四', '五', '六'][dateObject.getDay()];
   return <View style={{ gap: compact ? 16 : 24 }}>
+    {target && <FocusTimer task={target} experience={experience} reduced={reducedMotion} saving={saving}
+      close={() => select(null)} complete={() => { select(null); onToggle(target.id); }}/>}
     <View style={[common.between, { flexWrap: 'wrap' }]}>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Txt size={smallPhone ? 22 : compact ? 25 : 28} weight="800">{isToday ? `你好，${data.childName}` : '回看成长的这一天'} <Txt size={smallPhone ? 21 : 25}>👋</Txt></Txt>
@@ -79,12 +85,17 @@ export default function TodayScreen({ onMute, guide, data, date, onDate, onToggl
               const complete = day.completedIds.includes(task.id);
               const excused = day.excusedIds.includes(task.id);
               const meta = taskMeta[task.icon];
-              return <TaskPulse key={task.id} event={feedback?.taskId === task.id ? feedback.id : 0} reduced={reducedMotion}><View style={[styles.task, complete && { backgroundColor: '#ecfff7', borderColor:'#98decb' }]}>
+              return <TaskPulse key={task.id} event={feedback?.taskId === task.id ? feedback.id : 0} reduced={reducedMotion}><View style={[styles.task, (smallPhone || parent) && { gap: 5, paddingHorizontal: 6 }, complete && { backgroundColor: '#ecfff7', borderColor:'#98decb' }]}>
                 <View style={[styles.taskIcon, { backgroundColor: meta.bg }]}><Txt size={25}>{meta.emoji}</Txt></View>
                 <Pressable style={{ flex: 1, gap: 4, paddingVertical: 6, minHeight: 52 }} disabled={saving || !!day.restReason || excused} onPress={() => onToggle(task.id)} accessibilityRole="checkbox" accessibilityLabel={`${task.title}${task.minutes ? ` ${task.minutes}分钟` : ''}`} accessibilityState={{ checked: complete, disabled: saving || !!day.restReason || excused }}>
                   <View style={[common.row, { gap: 8, flexWrap: 'wrap' }]}><Txt weight="700" size={15} color={complete ? collection.color : theme.ink}>{task.title}</Txt>{!task.required && <Txt size={10} color={theme.purple}>选做</Txt>}{excused && <Txt size={11} color={theme.green}>已请假</Txt>}</View>
                   <View style={[common.row, { gap: 8, flexWrap: 'wrap' }]}>{task.minutes > 0 && <View style={[common.row, { gap: 4 }]}><Icon name="clock" size={11} color={theme.subtle} /><Txt size={11} color={theme.muted}>{task.minutes} 分钟</Txt></View>}<Txt size={11} color={theme.muted}>{task.note || meta.label + '好习惯，每天一点点'}</Txt></View>
                 </Pressable>
+                {isToday && task.minutes > 0 && !complete && !excused && !day.restReason &&
+                  <Pressable accessibilityRole="button" accessibilityLabel={`计时：${task.title}`} disabled={saving} onPress={() => select(task)}
+                    style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 7, backgroundColor: '#DDF8F1', borderRadius: 15 }}>
+                    <Txt size={13} weight="800" color="#126957">⏱ 计时</Txt>
+                  </Pressable>}
                 {parent && !day.restReason && <IconButton icon={excused ? 'rotate-ccw' : 'coffee'} label={excused ? `取消${task.title}请假` : `为${task.title}请假`} onPress={() => onExcuse(task.id)} />}
                 <Pressable onPress={() => onToggle(task.id)} disabled={saving || !!day.restReason || excused} accessibilityRole="button" accessibilityLabel={`${complete ? '取消完成' : '完成'}${task.title}`} accessibilityState={{ disabled: saving || !!day.restReason || excused }} style={({pressed})=>[styles.checkTarget,pressed && !reducedMotion && {transform:[{scale:.92},{translateY:3}]}]}>
                   <View style={[styles.checkbox, complete && { backgroundColor:'#15866e', boxShadow:'0 3px 0 #0a6756' }, (excused || !!day.restReason) && { backgroundColor: '#F2F3F7' }]}><Icon name={excused?'minus':'check'} size={24} color={excused || day.restReason ? theme.muted : 'white'}/></View>

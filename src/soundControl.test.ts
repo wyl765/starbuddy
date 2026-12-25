@@ -3,6 +3,22 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { combo, greeting, soundControl } from './soundControl';
 
+test('默认有声且点击同步解锁；静音时所有计时提示均被拦截', async () => {
+  const calls: string[] = [];
+  const control = soundControl({ async getItem() { return null; }, async setItem() {} }, {
+    async unlock() { calls.push('unlock'); }, async play(name) { calls.push(name); }, stop() {},
+  });
+  await control.ready;
+  control.unlock();
+  assert.deepEqual(calls, ['unlock']);
+  await control.mute(true);
+  control.unlock();
+  for (const name of ['timerStart', 'timerTick', 'timerSoft', 'timerEnd'] as const) await control.play(name);
+  assert.deepEqual(calls, ['unlock']);
+  control.unlock(true);
+  assert.deepEqual(calls, ['unlock', 'unlock']);
+});
+
 test('combo rises in the recorded wood notes, then caps instead of wrapping', () => {
   let last = 0;
   for (let count = 1; count <= 8; count++) {

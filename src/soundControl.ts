@@ -11,7 +11,7 @@ export function greeting(count: number) {
 export function soundControl(storage: {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
-}, player: { play(sound: Sound): Promise<void>; stop(): void }) {
+}, player: { play(sound: Sound): Promise<void>; stop(): void; unlock?(): Promise<unknown> }) {
   const key = '@little-stars/muted';
   let muted = true;
   let error = '';
@@ -33,6 +33,9 @@ export function soundControl(storage: {
     },
     isMuted: () => muted,
     error: () => error,
+    unlock(enabling = false) {
+      if (!muted || enabling) void player.unlock?.().catch(() => update('请点试听重新启用音效'));
+    },
     mute(value: boolean) {
       muted = value;
       if (value) player.stop();

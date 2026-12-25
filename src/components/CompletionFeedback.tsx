@@ -99,6 +99,7 @@ export function CompanionPanel({ onMute, experience, feedback, reduced, onCustom
             <Txt size={12} weight="700" color={theme.purpleDark}>试听</Txt>
           </Pressable>
         </View>
+        {Platform.OS === 'web' && !mini && <Txt size={11} color={theme.muted}>iPhone 没声音？请检查静音模式和媒体音量。</Txt>}
       </View>
     </View>
     <Pressable accessibilityRole="button" accessibilityLabel="查看心愿进度" onPress={onRewards} style={[common.between,{paddingHorizontal:mini?8:18,minHeight:44,flexWrap:'wrap'}]}>

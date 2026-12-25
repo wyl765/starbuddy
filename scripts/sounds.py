@@ -84,3 +84,14 @@ for at, hz, length in [(.13, 392, .14), (.25, 523, .13), (.37, 659, .14),
     note(at, length, hz*.96, hz, .35, brass, .95, .018)
     note(at, length, hz/2, hz/2, .18, wood)
 save("victory")
+
+for name, tones in {
+    "timerStart": [523, 659, 784],
+    "timerSoft": [494, 392],
+    "timerTick": [660],
+    "timerEnd": [523, 659, 784, 1047, 988, 1047],
+}.items():
+    for i, hz in enumerate(tones):
+        note(i * .115, .1 if name == "timerTick" else .34, hz, hz,
+             .22 if name == "timerTick" else .56, glass, 5, .005)
+    save(name)
