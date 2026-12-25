@@ -1,5 +1,25 @@
 import type { Sound } from './soundBank';
 
+export function playbackSession(device: object) {
+  try {
+    if (!('audioSession' in device)) return;
+    const session = device.audioSession;
+    if (session && typeof session === 'object' && 'type' in session) session.type = 'playback';
+  } catch (error) {
+    console.warn('无法切换媒体会话，继续使用音频元素', error);
+  }
+}
+
+export async function routeCue(state: string | undefined, preferMedia: boolean,
+  media: () => Promise<void>, web: () => boolean) {
+  if (!preferMedia && state === 'running' && web()) return;
+  try {
+    await media();
+  } catch (error) {
+    if (!web()) throw error;
+  }
+}
+
 export function audioUrl(uri: string, base: string) {
   const url = new URL(uri, base);
   const page = new URL(base);

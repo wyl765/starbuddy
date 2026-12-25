@@ -261,6 +261,83 @@ test('sound preview plays a decoded local clip after a gesture without browser e
   expect(errors).toEqual([]);
 });
 
+test('旧静音键与家庭冲突时以家庭为准，恢复挂起仍可用媒体试听、击掌和打卡', async ({ page }) => {
+  await page.addInitScript(({ key, family }) => {
+    localStorage.setItem(key, JSON.stringify(family));
+    localStorage.setItem('@little-stars/muted', 'yes');
+    Object.defineProperty(AudioContext.prototype, 'state', { get: () => 'suspended' });
+    AudioContext.prototype.resume = () => new Promise<void>(() => {});
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      if (this.src.includes('.wav') && this.hasAttribute('playsinline')) {
+        this.addEventListener('playing', () => performance.mark('wav-playing'), { once: true });
+      }
+      return play.call(this);
+    };
+  }, { key, family: migrate(createInitialData('小星')) });
+  await page.goto('/');
+  const plays = () => page.evaluate(() => performance.getEntriesByName('wav-playing').length);
+  await page.getByRole('button', { name: '试听音效' }).click();
+  await expect(page.getByText('♫ 试听中')).toBeVisible();
+  await expect.poll(plays).toBe(1);
+  await page.getByRole('button', { name: /和.*击掌/ }).click();
+  await expect.poll(plays).toBe(2);
+  await page.getByRole('button', { name: '完成阅读时光', exact: true }).click();
+  await expect.poll(plays).toBeGreaterThanOrEqual(3);
+});
+
+test('iPhone Edge 无 audioSession：每个点击同步播放 WAV，快速连点复用元素', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 EdgiOS/159' });
+    Object.defineProperty(navigator, 'audioSession', { value: undefined });
+    let inClick = false;
+    window.addEventListener('click', () => { inClick = true; }, true);
+    window.addEventListener('click', () => { inClick = false; });
+    const seen = new Set<HTMLMediaElement>();
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      if (this.src.includes('.wav')) {
+        seen.add(this);
+        performance.mark(inClick ? 'sync-wav' : 'late-wav');
+        document.documentElement.dataset.pool = String(seen.size);
+        this.addEventListener('playing', () => performance.mark('played'), { once: true });
+      }
+      return play.call(this);
+    };
+  });
+  await start(page);
+  const click = (name: string | RegExp) => page.getByRole('button', { name, exact: true }).click();
+  const marks = (name: string) => page.evaluate(n => performance.getEntriesByName(n).length, name);
+  await click('试听音效');
+  await expect.poll(() => marks('played')).toBeGreaterThan(0);
+  await click(/和.*击掌/);
+  await click('完成练习钢琴');
+  await click('计时：阅读时光');
+  await click('开始计时');
+  await click('暂停');
+  await click('重置');
+  expect(await marks('sync-wav')).toBeGreaterThanOrEqual(6);
+  expect(await marks('late-wav')).toBe(0);
+  const before = await marks('played');
+  await page.getByRole('button', { name: '重置', exact: true }).evaluate(button => {
+    if (!(button instanceof HTMLElement)) throw new Error('重置按钮不可点击');
+    for (let i = 0; i < 12; i++) button.click();
+  });
+  expect(await marks('sync-wav')).toBeGreaterThanOrEqual(18);
+  await expect.poll(() => marks('played')).toBeGreaterThan(before);
+  expect(await page.evaluate(() => Number(document.documentElement.dataset.pool))).toBeLessThanOrEqual(2);
+});
+
+test('双通道受阻时试听给出权限提示', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'AudioContext', { value: undefined });
+    HTMLMediaElement.prototype.play = async () => { throw new DOMException('blocked', 'NotAllowedError'); };
+  });
+  await start(page);
+  await page.getByRole('button', { name: '试听音效' }).click();
+  await expect(page.getByText(/播放被浏览器阻止/)).toBeVisible();
+});
+
 test('音频解码失败时，击掌、试听、打卡与满贯仍启动非静音合成音', async ({ page }) => {
   await page.route(/\.wav(?:\?|$)/, route => route.fulfill({ status: 200, contentType: 'audio/wav', body: 'invalid' }));
   await page.addInitScript(() => {

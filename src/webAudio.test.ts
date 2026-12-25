@@ -1,6 +1,30 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activate, audioUrl } from './webAudio';
+import { activate, audioUrl, playbackSession, routeCue } from './webAudio';
+
+test('初始化和后续手势恢复 playback，兼容无会话的浏览器', () => {
+  const device = { audioSession: { type: 'auto' } };
+  for (const type of ['auto', 'ambient']) {
+    device.audioSession.type = type;
+    playbackSession(device);
+    assert.equal(device.audioSession.type, 'playback');
+  }
+  playbackSession({});
+});
+
+test('未运行或 iOS 优先同步触发媒体，拒绝后只回退一次', async () => {
+  for (const state of ['suspended', 'interrupted', undefined, 'running']) {
+    const calls: string[] = [];
+    const result = routeCue(state, state === 'running', async () => {
+      calls.push('media');
+      throw new Error('blocked');
+    }, () => { calls.push('web'); return true; });
+    assert.deepEqual(calls, ['media']);
+    await result;
+    assert.deepEqual(calls, ['media', 'web']);
+  }
+  await assert.rejects(routeCue('suspended', false, async () => { throw new Error('blocked'); }, () => false), /blocked/);
+});
 
 test('Safari 恢复承诺未完成前，在同一手势栈启动单帧静音源', async () => {
   const events: string[] = [];

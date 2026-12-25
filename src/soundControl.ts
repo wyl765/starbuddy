@@ -13,7 +13,9 @@ export function soundControl(storage: {
   setItem(key: string, value: string): Promise<void>;
 }, player: { play(sound: Sound): Promise<void>; stop(): void; unlock?(): Promise<unknown> }) {
   const key = '@little-stars/muted';
-  let muted = true;
+  let muted = false;
+  let changed = false;
+  let attempt = 0;
   let error = '';
   const listeners = new Set<() => void>();
   const update = (message = '') => {
@@ -21,7 +23,9 @@ export function soundControl(storage: {
     listeners.forEach(fn => fn());
   };
   const ready = storage.getItem(key).then(value => {
+    if (changed) return;
     muted = value === 'yes';
+    if (muted) player.stop();
     update();
   }, () => update('声音设置未能读取'));
   let pending = ready;
@@ -37,6 +41,8 @@ export function soundControl(storage: {
       if (!muted || enabling) void player.unlock?.().catch(() => update('请点试听重新启用音效'));
     },
     mute(value: boolean) {
+      changed = true;
+      attempt++;
       muted = value;
       if (value) player.stop();
       update();
@@ -45,7 +51,15 @@ export function soundControl(storage: {
       return pending;
     },
     play(sound: Sound) {
-      if (!muted) return player.play(sound).catch(() => update('暂时无法播放音效'));
+      if (muted) return;
+      const id = ++attempt;
+      return player.play(sound).then(() => {
+        if (id === attempt && error.startsWith('播放')) update();
+      }, reason => {
+        if (id === attempt) update(reason?.name === 'NotAllowedError'
+          ? '播放被浏览器阻止，请允许此网站播放声音后再点试听。'
+          : '播放失败，请检查媒体音量和网站声音权限，再点试听。');
+      });
     },
   };
 }

@@ -38,7 +38,9 @@ def save(name):
     for delay, level in [(911, .09), (1583, .055)]:
         for i in range(delay, len(mix)):
             mix[i] += level * mix[i - delay]
-    pcm = [round(32767 * .28 * math.tanh(v) * min(1, i / 300))
+    peak = .24 if name == "timerTick" else .42 if name in ("tab", "tap") else .60
+    gain = peak / math.tanh(max(map(abs, mix)))
+    pcm = [round(32767 * gain * math.tanh(v) * min(1, i / 300))
            for i, v in enumerate(reversed(mix))]
     with wave.open(str(out / f"{name}.wav"), "wb") as f:
         f.setparams((1, 2, rate, 0, "NONE", ""))

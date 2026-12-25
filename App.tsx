@@ -27,7 +27,7 @@ import ExperienceEditor from './src/components/ExperienceEditor';
 import { CompanionArt } from './src/components/CompanionArt';
 import { DailyHarvest } from './src/components/CompletionFeedback';
 import { StarBuddy } from './src/components/Sky';
-import { listenForSound, sound } from './src/chime';
+import { listenForSound, needsSoundGesture, sound } from './src/chime';
 import { combo } from './src/soundControl';
 
 type Tab = 'today' | 'rewards' | 'history' | 'settings';
@@ -153,6 +153,11 @@ function StarApp() {
     const action = () => {
       if (taskPending.current) return;
       sound.unlock();
+      // WKWebView may revoke activation before the storage transaction resolves.
+      const day = data?.days[selectedDate];
+      const immediate = needsSoundGesture() && selectedDate === getToday() && day &&
+        !store.readOnly && !day.restReason && !day.excusedIds.includes(taskId);
+      if (immediate) sound.play(day.completedIds.includes(taskId) ? 'undo' : combo(day.completedIds.length + 1));
       taskPending.current = true;
       cancelFeedback();
       const generation = feedbackGeneration.current;
@@ -169,8 +174,8 @@ function StarApp() {
         if (generation !== feedbackGeneration.current || selectedDate !== getToday()) return;
         if (result) {
           setFeedback({ ...result, id: generation });
-          sound.play(combo(count));
-        } else if (undone) sound.play('undo');
+          if (!immediate) sound.play(combo(count));
+        } else if (undone && !immediate) sound.play('undo');
       }).catch((e: unknown) => showNotice(e instanceof Error ? e.message : '保存失败，请重试。', true))
         .finally(() => { taskPending.current = false; });
     };

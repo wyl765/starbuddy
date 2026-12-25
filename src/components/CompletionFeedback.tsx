@@ -54,6 +54,9 @@ export function CompanionPanel({ onMute, experience, feedback, reduced, onCustom
   const muted = useSyncExternalStore(sound.subscribe, sound.isMuted);
   const soundError = useSyncExternalStore(sound.subscribe, sound.error);
   const preview = useRef(0);
+  const [previewing, setPreviewing] = useState(false);
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(previewTimer.current), []);
   const {width,height} = useWindowDimensions();
   const mini = height < 680 || width < 370;
   const narrow = width < 450;
@@ -95,11 +98,14 @@ export function CompanionPanel({ onMute, experience, feedback, reduced, onCustom
             style={[styles.customize,{opacity:muted?.55:1}]} onPress={()=>{
               const samples = ['chirp','combo4','jar','purr','victory','cheer'] as const;
               sound.play(samples[preview.current++ % samples.length]);
+              setPreviewing(true);
+              clearTimeout(previewTimer.current);
+              previewTimer.current = setTimeout(() => setPreviewing(false), 850);
             }}>
-            <Txt size={12} weight="700" color={theme.purpleDark}>试听</Txt>
+            <Txt size={12} weight="700" color={theme.purpleDark}>{previewing && !muted && !soundError ? '♫ 试听中' : '试听'}</Txt>
           </Pressable>
         </View>
-        {Platform.OS === 'web' && !mini && <Txt size={11} color={theme.muted}>iPhone 没声音？请检查静音模式和媒体音量。</Txt>}
+        {Platform.OS === 'web' && !mini && <Txt size={11} color={theme.muted}>听不到？请检查标签页静音和设备媒体音量。</Txt>}
       </View>
     </View>
     <Pressable accessibilityRole="button" accessibilityLabel="查看心愿进度" onPress={onRewards} style={[common.between,{paddingHorizontal:mini?8:18,minHeight:44,flexWrap:'wrap'}]}>

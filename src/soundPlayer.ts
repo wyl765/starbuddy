@@ -3,6 +3,8 @@ import { bank, type Sound } from './soundBank';
 
 const voices = new Set<() => void>();
 
+export function needsGesture() { return false; }
+
 export function stop() {
   voices.forEach(release => release());
 }

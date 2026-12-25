@@ -28,8 +28,8 @@ export function useAppData() {
 
   const publish = useCallback((snapshot: Snapshot, error = '') => {
     current.current = snapshot;
-    setFamily(snapshot.data);
     if (snapshot.data && sound.isMuted() !== snapshot.data.settings.muted) void sound.mute(snapshot.data.settings.muted);
+    setFamily(snapshot.data);
     setToday(getToday());
     setError(error);
   }, []);

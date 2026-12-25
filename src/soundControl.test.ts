@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { combo, greeting, soundControl } from './soundControl';
 
@@ -53,7 +53,7 @@ test('mute stops active voices, blocks queued feedback and persists across sessi
   await second.play('victory');
   await second.mute(false);
   await second.play('chirp');
-  assert.deepEqual(calls, ['flight', 'stop', 'chirp']);
+  assert.deepEqual(calls, ['flight', 'stop', 'stop', 'chirp']);
 });
 
 test('unavailable storage or platform player does not break interactions', async () => {
@@ -62,10 +62,41 @@ test('unavailable storage or platform player does not break interactions', async
     play: unavailable, stop() {},
   });
   await control.ready;
-  assert.ok(control.isMuted());
+  assert.equal(control.isMuted(), false);
   assert.match(control.error(), /读取/);
   await control.mute(false);
   assert.match(control.error(), /保存/);
   await control.play('tap');
   assert.match(control.error(), /播放/);
+});
+
+test('冷启动可立即播放，迟到的旧静音偏好不能覆盖新选择', async () => {
+  let finish!: (value: string) => void;
+  const calls: string[] = [];
+  const control = soundControl({
+    getItem: () => new Promise(resolve => { finish = resolve; }), async setItem() {},
+  }, { async play(name) { calls.push(name); }, stop() {} });
+  void control.play('chirp');
+  assert.deepEqual(calls, ['chirp']);
+  const saved = control.mute(false);
+  finish('yes');
+  await saved;
+  assert.equal(control.isMuted(), false);
+});
+
+test('全部 PCM 音效可听且保留峰值余量', () => {
+  const files = readdirSync('assets/sounds').filter(name => name.endsWith('.wav'));
+  assert.equal(files.length, 22);
+  for (const file of files) {
+    const wav = readFileSync(`assets/sounds/${file}`);
+    assert.equal(wav.readUInt16LE(34), 16);
+    let peak = 0, energy = 0;
+    for (let i = 44; i < wav.length; i += 2) {
+      const sample = wav.readInt16LE(i) / 32768;
+      peak = Math.max(peak, Math.abs(sample));
+      energy += sample ** 2;
+    }
+    const rms = Math.sqrt(energy * 2 / (wav.length - 44));
+    assert.ok(peak >= .2 && peak < .65 && rms > (file === 'timerTick.wav' ? .05 : .1), file);
+  }
 });
