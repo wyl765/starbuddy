@@ -70,6 +70,7 @@ export interface Redemption {
   refundedOn?: LocalDate;
 }
 
+// Legacy file format and single-child projection used by the ledger engine.
 export interface AppData {
   schemaVersion: 1;
   revision?: number;
@@ -87,6 +88,21 @@ export interface AppData {
     experience?: Experience;
   };
 }
+
+export type ChildProfile = Omit<AppData, 'schemaVersion' | 'revision' | 'settings'> & {
+  id: string;
+  settings: Omit<AppData['settings'], 'parentPinHash'>;
+};
+
+export interface FamilyData {
+  schemaVersion: 2;
+  revision?: number;
+  activeChildId: string;
+  settings: { parentPinHash: string | null; muted: boolean };
+  children: ChildProfile[];
+}
+
+export type StoredData = AppData | FamilyData;
 
 export interface DaySummary {
   optionalCount: number;

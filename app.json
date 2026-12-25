@@ -23,7 +23,7 @@
     },
     "web": {
       "favicon": "./assets/favicon.png",
-      "name": "星伴 · Little Steps",
+      "name": "星伴 · StarBuddy",
       "shortName": "星伴",
       "themeColor": "#8070D9",
       "backgroundColor": "#F6F7FB"

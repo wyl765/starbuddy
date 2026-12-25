@@ -106,10 +106,13 @@ test('legacy independent companions follow the collection without losing nicknam
   const data = fixture();
   data.settings.experience = { collection: 'flower', companion: 'dinosaur', companionName: '', reduceMotion: true };
   const restored = parseBackup(serializeBackup(data));
+  assert.equal(restored.schemaVersion, 1);
   assert.equal(getCompanionName(getExperience(restored)), '小花精灵');
   assert.deepEqual(restored, data);
   data.settings.experience.companionName = '慢慢';
-  assert.equal(getCompanionName(getExperience(parseBackup(serializeBackup(data)))), '慢慢');
+  const named = parseBackup(serializeBackup(data));
+  assert.equal(named.schemaVersion, 1);
+  assert.equal(getCompanionName(getExperience(named)), '慢慢');
 });
 test('invalid appearance and celebration fields are rejected rather than silently reset', () => {
   const data = fixture();

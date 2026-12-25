@@ -1,5 +1,7 @@
 import type {
   AppData,
+  FamilyData,
+  StoredData,
   DayRecord,
   DayTask,
   Experience,
@@ -11,6 +13,7 @@ import type {
   TaskIcon,
 } from './types';
 import { getProgress } from './engine';
+import { toChild } from './migration';
 import { getCollection, isCollectionTheme } from './collections';
 
 export const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
@@ -425,7 +428,39 @@ export function validateData(input: unknown): AppData {
   return data;
 }
 
-export function parseBackup(text: string): AppData {
+export function validateFamily(input: unknown): FamilyData {
+  const fields = object(input, '家庭');
+  const hasRevision = Object.hasOwn(fields, 'revision');
+  const source = object(fields, '家庭', ['schemaVersion', 'settings', 'activeChildId', 'children', ...(hasRevision ? ['revision'] : [])]);
+  if (source.schemaVersion !== 2) invalid('schemaVersion', '不受支持');
+  const settings = object(source.settings, '家庭设置', ['parentPinHash', 'muted']);
+  const children = unique(array(source.children, 'children', MAX_BACKUP_BYTES).map((entry, i) => {
+    const child = object(entry, `children[${i}]`);
+    const { id, settings: prefs, ...rest } = child;
+    if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) invalid('孩子 ID', '无效');
+    if ('schemaVersion' in child || 'revision' in child) invalid('孩子', '含有家庭字段');
+    const options = object(prefs, '孩子设置');
+    if ('parentPinHash' in options) invalid('孩子设置', '不能包含家庭密码');
+    return toChild(validateData({ ...rest, schemaVersion: 1, settings: { ...options, parentPinHash: settings.parentPinHash } }), id);
+  }), 'children');
+  const activeChildId = source.activeChildId;
+  if (typeof activeChildId !== 'string' || !children.some(c => c.id === activeChildId)) invalid('activeChildId', '必须指向现有孩子');
+  const parentPinHash = settings.parentPinHash;
+  if (parentPinHash !== null && typeof parentPinHash !== 'string') invalid('家庭密码', '无效');
+  const result: FamilyData = {
+    schemaVersion: 2, activeChildId, children,
+    settings: { parentPinHash, muted: boolean(settings.muted, 'muted') },
+    ...(hasRevision ? { revision: integer(source.revision, 'revision', 0, Number.MAX_SAFE_INTEGER) } : {}),
+  };
+  checkSize(JSON.stringify({ ...result, revision: Number.MAX_SAFE_INTEGER }), envelopeBytes);
+  return result;
+}
+
+export function validateStored(input: unknown): StoredData {
+  return object(input, 'data').schemaVersion === 2 ? validateFamily(input) : validateData(input);
+}
+
+export function parseBackup(text: string): StoredData {
   if (typeof text !== 'string') invalid('备份文件', '必须是 JSON 文本');
   checkSize(text);
   let parsed: unknown;
@@ -436,19 +471,19 @@ export function parseBackup(text: string): AppData {
   }
   const envelope = object(parsed, '备份文件', ['format', 'version', 'exportedAt', 'data']);
   if (envelope.format !== 'little-stars-backup') invalid('备份格式', '不受支持');
-  if (envelope.version !== 1) invalid('备份版本', '不受支持，请更新应用后重试');
+  if (envelope.version !== 1 && envelope.version !== 2) invalid('备份版本', '不受支持，请更新应用后重试');
   timestamp(envelope.exportedAt, 'exportedAt');
-  return validateData(envelope.data);
+  return envelope.version === 1 ? validateData(envelope.data) : validateFamily(envelope.data);
 }
 
-function backupEnvelope(data: AppData | null) {
-  return { format: 'little-stars-backup', version: 1, exportedAt: new Date().toISOString(), data };
+function backupEnvelope(data: StoredData | null) {
+  return { format: 'little-stars-backup', version: data?.schemaVersion ?? 1, exportedAt: new Date().toISOString(), data };
 }
 
 const envelopeBytes = JSON.stringify(backupEnvelope(null)).length - 'null'.length;
 
-export function serializeBackup(data: AppData): string {
-  const text = JSON.stringify(backupEnvelope(validateData(data)));
+export function serializeBackup(data: StoredData): string {
+  const text = JSON.stringify(backupEnvelope(validateStored(data)));
   checkSize(text);
   return text;
 }

@@ -2,8 +2,9 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { addDays, createInitialData, getProgress, getToday } from '../src/engine';
-import { parseBackup, serializeBackup } from '../src/validation';
+import { addDays, createInitialData, getProgress, getToday, reconcile } from '../src/engine';
+import { parseBackup, serializeBackup, validateFamily } from '../src/validation';
+import { childData, updateActive } from '../src/migration';
 import type { AppData } from '../src/types';
 
 const key = '@little-stars/data/v1';
@@ -14,8 +15,11 @@ test.beforeEach(({ context }) => {
   context.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
 });
 test.afterEach(() => { expect(errors).toEqual([]); });
+async function savedFamily(page: Page) {
+  return validateFamily(await page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), key));
+}
 async function saved(page: Page): Promise<AppData> {
-  return page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), key);
+  return childData(await savedFamily(page));
 }
 async function start(page: Page) {
   // Exercise existing four-task households independently of the new lightweight defaults.
@@ -109,14 +113,14 @@ test.describe('FRE / P0', () => {
     await expect(other.getByText('今日小任务')).toBeVisible();
     await page.getByRole('button', { name: '完成阅读时光', exact: true }).click();
     await expect(other.getByRole('button', { name: '取消完成阅读时光' })).toBeVisible();
-    const newer = await saved(other);
-    newer.childName = '小满';
-    newer.revision = 2;
+    const newer = await savedFamily(other);
+    newer.children[0].childName = '小满';
+    newer.revision = (newer.revision ?? 0) + 1;
     await other.evaluate(({ key, newer }) => localStorage.setItem(key, JSON.stringify(newer)), { key, newer });
     await other.getByRole('button', { name: '完成练习钢琴', exact: true }).click();
     await expect(other.getByText(/其他标签页已更新/).first()).toBeVisible();
     await expect(other.getByText(/你好，小满/)).toBeVisible();
-    expect(await saved(page)).toEqual(newer);
+    expect(await savedFamily(page)).toEqual(newer);
   });
 
   test('设备回拨只读、导出不改原件，校准后自动恢复', async ({ page }) => {
@@ -132,7 +136,7 @@ test.describe('FRE / P0', () => {
     await page.getByRole('button', { name: '导出完整备份' }).click();
     await unlock(page);
     const file = await wait;
-    expect(parseBackup(await readFile(await file.path(), 'utf8'))).toEqual(before);
+    expect(parseBackup(await readFile(await file.path(), 'utf8'))).toEqual(await savedFamily(page));
     expect(await saved(page)).toEqual(before);
     await page.clock.setSystemTime(new Date(`${today}T12:00:00`));
     await page.clock.fastForward(31000);
@@ -140,6 +144,95 @@ test.describe('FRE / P0', () => {
     await page.getByRole('button', { name: '完成阅读时光', exact: true }).click();
     await expect(page.getByRole('button', { name: '取消完成阅读时光' })).toBeVisible();
   });
+});
+
+test('390px 双孩：添加、秒切、独立打卡、全家备份与 PIN 删除保护', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const today = getToday();
+  const first = reconcile(createInitialData('小满', addDays(today, -3)));
+  for (const day of Object.values(first.days)) day.completedIds = day.date === today ? ['reading'] : day.tasks.map(t => t.id);
+  await page.addInitScript(({ key, first }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(first));
+  }, { key, first });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const capture = async (name: string) => {
+    await page.evaluate(async () => { await document.fonts.ready; });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (process.env.FAMILY_SHOTS) await page.screenshot({ path: join(process.env.FAMILY_SHOTS, `${name}.png`), animations: 'disabled' });
+  };
+  await page.goto('/');
+  await settings(page);
+  await expect(button('删除小满')).toBeDisabled();
+  await button('添加孩子').click();
+  await page.getByLabel('孩子的名字或昵称', { exact: true }).fill('豆豆');
+  await page.getByRole('radio', { name: '收集恐龙贴纸' }).click();
+  await page.getByLabel('给小伙伴起个名字（选填）').fill('团团');
+  await page.getByLabel('给小伙伴起个名字（选填）').blur();
+  await capture('04-添加第二个孩子');
+  await button('确认添加').click();
+  await expect(button('切换到小满')).toBeVisible();
+  await button('切换到小满').click();
+  await expect(button('切换到豆豆')).toBeVisible();
+  await expect(page.getByText(/Android.*Chrome/)).toBeInViewport({ ratio: 1 });
+  await capture('03-家长设置多孩与桌面安装');
+  await button('回到孩子模式').click();
+  await expect(page.getByTestId('collection-balance')).toHaveText('3 颗星星');
+  const album = button('贴纸图鉴').getByText(/贴纸图鉴/);
+  await expect(album).toBeInViewport({ ratio: 1 });
+  expect(await album.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getClientRects().length === 1 && el.scrollWidth <= el.clientWidth;
+  })).toBe(true);
+  await capture('01-双孩首页切换');
+  await button('切换到豆豆').click();
+  await expect(page.getByText('团团陪着你')).toBeVisible();
+  await expect(page.getByTestId('collection-balance')).toHaveText('0 枚恐龙贴纸');
+  await expect(button('完成每日阅读')).toBeInViewport({ ratio: 1 });
+  await capture('02-二宝独立视图');
+  await button('完成每日阅读').click();
+  await expect(button('取消完成每日阅读')).toBeVisible();
+  await page.reload();
+  await expect(button('取消完成每日阅读')).toBeVisible();
+  await button('切换到小满').click();
+  await expect(button('取消完成阅读时光')).toBeVisible();
+  await settings(page);
+  const download = page.waitForEvent('download');
+  await button('导出完整备份').click();
+  const backup = validateFamily(parseBackup(await readFile(await (await download).path(), 'utf8')));
+  expect(backup).toEqual(await savedFamily(page));
+  expect(backup.children).toHaveLength(2);
+  expect(backup.children[0].days).toEqual(first.days);
+  await button('删除豆豆').click();
+  await button('去设置家长密码').click();
+  await page.getByLabel('新密码', { exact: true }).fill('0123');
+  await page.getByLabel('再次输入密码', { exact: true }).fill('0123');
+  await button('保存家长密码').click();
+  await button('删除豆豆').click();
+  await expect(button('确认删除')).toHaveCount(0);
+  await page.getByLabel('家长密码', { exact: true }).fill('0123');
+  await button('解锁家长模式').click();
+  await expect(button('确认删除')).toBeVisible();
+  expect((await savedFamily(page)).children).toHaveLength(2);
+  await button('确认删除').click();
+  await expect(button('删除小满')).toBeDisabled();
+  expect((await savedFamily(page)).children).toHaveLength(1);
+  const chooser = page.waitForEvent('filechooser');
+  await button('从备份导入').click();
+  await (await chooser).setFiles({ name: 'family.json', mimeType: 'application/json', buffer: Buffer.from(serializeBackup(backup)) });
+  await button('确认替换并导入').click();
+  await expect(button('切换到豆豆')).toBeVisible();
+  expect((await savedFamily(page)).children).toEqual(backup.children);
+  await settings(page);
+  await button('编辑豆豆').click();
+  await page.getByLabel('孩子的名字或昵称', { exact: true }).fill('果果');
+  await page.getByRole('radio', { name: '收集小红花' }).click();
+  await button('保存修改').click();
+  await expect(button('切换到果果')).toBeVisible();
+  const edited = await savedFamily(page);
+  expect(edited.children[0]).toEqual(backup.children[0]);
+  expect(edited.children[1].settings.experience?.collection).toBe('flower');
+  expect(edited.children[1].days).toEqual(backup.children[1].days);
 });
 
 test('sound preview plays a decoded local clip after a gesture without browser errors', async ({ page }) => {
@@ -263,7 +356,8 @@ test('existing records including the old default nickname are not reset or sent 
   await expect(page.getByText('你好，小宇', { exact: false })).toBeVisible();
   await expect(page.getByText('欢迎来到星伴', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '取消完成阅读时光', exact: true })).toBeVisible();
-  expect(await saved(page)).toEqual(existing);
+  expect(await saved(page)).toEqual({ ...existing, revision: 1 });
+  expect(await page.evaluate(() => localStorage.getItem('@little-stars/pre-migration/v1'))).toBe(JSON.stringify(existing));
 });
 
 test('real check-ins earn one star, parent bonus caps at two and survives reload', async ({ page }) => {
@@ -409,9 +503,9 @@ test('backup download roundtrip, import confirmation and corrupt file rejection'
   const download = await downloadWait;
   const path = await download.path();
   expect(path).toBeTruthy();
-  const exported = parseBackup(await readFile(path!, 'utf8'));
-  expect(getProgress(exported).balance).toBe(1);
-  const imported = { ...exported, childName: '小果' };
+  const exported = validateFamily(parseBackup(await readFile(path!, 'utf8')));
+  expect(getProgress(childData(exported)).balance).toBe(1);
+  const imported = updateActive(exported, d => ({ ...d, childName: '小果' }));
   const chooserWait = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: '从备份导入', exact: true }).click();
   await (await chooserWait).setFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(serializeBackup(imported)) });
@@ -629,7 +723,7 @@ test('one collection choice pairs a companion, customizes without parent access,
   await page.getByRole('button', { name: '导出完整备份', exact: true }).click();
   const download = await downloadWait;
   const path = await download.path();
-  const restored = parseBackup(await readFile(path!, 'utf8'));
+  const restored = childData(validateFamily(parseBackup(await readFile(path!, 'utf8'))));
   expect(restored).toEqual(await saved(page));
   expect(restored.settings.experience).toEqual({ collection: 'dinosaur', companionName: '慢慢', reduceMotion: false });
   expect(restored.days[getToday()].celebratedDaily).toBe(true);
@@ -687,7 +781,7 @@ for (const { collection, label, buddy, unit, width, height } of [
     const art = await artwork(buddy);
     expect(art).not.toEqual(oldArt);
     const changed = await saved(page);
-    expect(changed).toEqual({ ...before, revision: 1, settings: { ...before.settings, experience: { collection, companionName: '', reduceMotion: true } } });
+    expect(changed).toEqual({ ...before, revision: (before.revision ?? 0) + 1, settings: { ...before.settings, experience: { collection, companionName: '', reduceMotion: true } } });
     expect(getProgress(changed)).toEqual(getProgress(before));
     expect(parseBackup(serializeBackup(changed))).toEqual(changed);
     await page.reload();

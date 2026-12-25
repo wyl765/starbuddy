@@ -10,6 +10,7 @@ import { Collectible, CollectionScene } from '../components/CompanionArt';
 import { CompanionPanel, TaskPulse } from '../components/CompletionFeedback';
 
 interface Props {
+  onMute: (muted: boolean) => void;
   guide?: React.ReactNode;
   data: AppData;
   date: string;
@@ -28,7 +29,7 @@ interface Props {
   onCustomize: () => void;
 }
 
-export default function TodayScreen({ guide, data, date, onDate, onToggle, onExcuse, onBonus, onRest, onRewards, onManage, onHistory, parent, saving, reducedMotion, feedback, onCustomize }: Props) {
+export default function TodayScreen({ onMute, guide, data, date, onDate, onToggle, onExcuse, onBonus, onRest, onRewards, onManage, onHistory, parent, saving, reducedMotion, feedback, onCustomize }: Props) {
   const { width } = useWindowDimensions();
   const compact = width < 760;
   const smallPhone = width < 380;
@@ -58,7 +59,7 @@ export default function TodayScreen({ guide, data, date, onDate, onToggle, onExc
 
     <View style={{ flexDirection: twoColumns ? 'row' : 'column', gap: 24, alignItems: 'stretch' }}>
       <View style={{ flex: twoColumns ? 1 : undefined, gap: compact ? 14 : 22 }}>
-        <CompanionPanel progress={progress} remaining={goal ? goal.cost - progress.balance : undefined} onRewards={onRewards} experience={experience} feedback={feedback} reduced={reducedMotion} onCustomize={onCustomize} resting={!!day.restReason} />
+        <CompanionPanel onMute={onMute} progress={progress} remaining={goal ? goal.cost - progress.balance : undefined} onRewards={onRewards} experience={experience} feedback={feedback} reduced={reducedMotion} onCustomize={onCustomize} resting={!!day.restReason} />
         {guide}
         <Card style={guide ? { padding: 9, borderWidth: 2, borderColor: theme.purple } : { padding: 0, borderWidth: 0, backgroundColor: 'transparent', boxShadow:'none' }}>
           <View style={[common.between, { marginBottom: 5 }]}>

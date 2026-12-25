@@ -44,7 +44,8 @@ const stickers = [
   [5,'heart','暖心糖'], [7,'shell','海风铃'], [14,'gem','星光钻'],
 ] as const;
 
-export function CompanionPanel({ experience, feedback, reduced, onCustomize, resting, progress, remaining, onRewards }: {
+export function CompanionPanel({ onMute, experience, feedback, reduced, onCustomize, resting, progress, remaining, onRewards }: {
+  onMute: (muted: boolean) => void;
   progress: Progress; remaining?: number; onRewards: () => void;
   experience: Experience; feedback: CompletionFeedback | null; reduced: boolean; onCustomize: () => void; resting: boolean;
 }) {
@@ -55,14 +56,16 @@ export function CompanionPanel({ experience, feedback, reduced, onCustomize, res
   const preview = useRef(0);
   const {width,height} = useWindowDimensions();
   const mini = height < 680 || width < 370;
-  const size = mini ? 88 : width < 600 ? 138 : 164;
+  const narrow = width < 450;
+  // Leave 230px for the full album label and three 44px touch targets.
+  const size = mini ? 88 : narrow ? Math.min(138, width - 282) : width < 600 ? 138 : 164;
   const earned = progress.totalEarned;
   const level = [1, 5, 14].filter(n => earned >= n).length;
   const next = stickers.find(([n]) => n > earned);
   const item = collections[experience.collection];
   const message = resting ? '今天好好休息，我们不着急。' : feedback && wave.afterFeedback !== feedback.id ? '这份认真，我看见啦！' : wave.count ? greetings[(wave.count - 1) % greetings.length] : '点点我，来个击掌吧！';
   return <View style={styles.companion}>
-    <View style={[common.row,{justifyContent:'center',paddingHorizontal:mini?4:14,paddingVertical:mini?3:10,gap:mini?2:10}]}>
+    <View style={[common.row,{justifyContent:'center',paddingHorizontal:mini?4:narrow?8:14,paddingVertical:mini?3:10,gap:mini?2:narrow?6:10}]}>
       <Sky/>
       <Pressable accessibilityRole="button" accessibilityLabel={`和${getCompanionName(experience)}击掌`} onPress={() => {
         sound.play(greeting(wave.count));
@@ -78,16 +81,15 @@ export function CompanionPanel({ experience, feedback, reduced, onCustomize, res
           <Txt size={mini?13:17} weight="800" color={theme.purpleDark}>{getCompanionName(experience)}陪着你</Txt>
           <Txt size={mini?11:14} accessibilityLiveRegion="polite">{soundError || message}</Txt>
         </View>
-        <View style={[common.row,{gap:4}]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="贴纸图鉴" onPress={()=>{ sound.play('stamp'); setAlbum(true); }} style={[styles.customize,{backgroundColor:'#ffdf76',flex:1.4}]}>
-            <Txt size={mini?11:13} weight="800" color="#654020">{mini?'图鉴':'✦ 贴纸图鉴'}</Txt>
+        <View style={[common.row,{gap:mini?4:6,flexWrap:'wrap'}]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="贴纸图鉴" onPress={()=>{ sound.play('stamp'); setAlbum(true); }} style={[styles.customize,{backgroundColor:'#ffdf76',flexGrow:1.4,paddingHorizontal:mini?6:8}]}>
+            <Txt size={mini?11:13} weight="800" color="#654020">{width<370?'图鉴':narrow?'贴纸图鉴':'✦ 贴纸图鉴'}</Txt>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="装扮我的小世界" onPress={onCustomize} style={[styles.customize,{flex:1}]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="装扮我的小世界" onPress={onCustomize} style={[styles.customize,{flexGrow:1}]}>
             <Txt size={mini?11:13} weight="700" color={theme.purpleDark}>装扮</Txt>
           </Pressable>
           <View style={styles.customize}><IconButton icon={muted?'volume-x':'volume-2'} label={muted?'开启音效':'关闭音效'} color={theme.purpleDark} onPress={()=>{
-            void sound.mute(!muted);
-            if (muted) sound.play('chirp');
+            onMute(!muted);
           }}/></View>
           <Pressable accessibilityRole="button" accessibilityLabel="试听音效" disabled={muted}
             style={[styles.customize,{opacity:muted?.55:1}]} onPress={()=>{

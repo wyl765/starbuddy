@@ -3,7 +3,7 @@ import test from 'node:test';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { addDays, createInitialData, getToday, reconcile } from './engine';
 import {
-  CORRUPT_STORAGE_KEY, RECOVERY_STORAGE_KEY, STORAGE_KEY, StorageConflict,
+  CORRUPT_STORAGE_KEY, LEGACY_KEY, RECOVERY_STORAGE_KEY, STORAGE_KEY, StorageConflict,
   loadData, readRecoveryBackup, readSnapshot, restoreData, saveData,
 } from './storage';
 import { MAX_BACKUP_BYTES, parseBackup, serializeBackup, validateData } from './validation';
@@ -43,6 +43,8 @@ test('同一快照只允许一次写入，替换和损坏恢复也必须在锁�
   assert.deepEqual(await loadData(), first.value.data);
   const replaced = await restoreData({ ...legacy, revision: 99 }, first.value.raw);
   assert.equal(replaced.data.revision, 2);
+  assert.equal(records.get(LEGACY_KEY), raw);
+  assert.deepEqual(JSON.parse(records.get(`${LEGACY_KEY}/import`)!), { ...legacy, revision: 99 });
   records.set(STORAGE_KEY, '损坏');
   const broken = await readSnapshot();
   assert.match(broken.error, /损坏/);
@@ -54,6 +56,19 @@ test('同一快照只允许一次写入，替换和损坏恢复也必须在锁�
   await restoreData(legacy, broken.raw);
   assert.equal(records.get(CORRUPT_STORAGE_KEY), '损坏');
   assert.equal(records.get(RECOVERY_STORAGE_KEY), first.value.raw);
+});
+
+test('旧版恢复副本写入失败时禁止覆盖原有记录', async t => {
+  const data = createInitialData('小满');
+  const raw = JSON.stringify(data);
+  t.mock.method(AsyncStorage, 'getItem', async () => raw);
+  const writes = t.mock.method(AsyncStorage, 'setItem', async (key: string) => {
+    assert.equal(key, LEGACY_KEY);
+    throw new Error('空间不足');
+  });
+  await assert.rejects(saveData(data, raw), /空间不足/);
+  assert.equal(writes.mock.callCount(), 1);
+  assert.deepEqual(await loadData(), data);
 });
 
 test('回拨时可读取导出，不能保存或替换，日期恢复后可写', async (t) => {

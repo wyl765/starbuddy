@@ -1,9 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { AppData } from './types';
-import { checkSize, validateData } from './validation';
+import type { AppData, StoredData } from './types';
+import { checkSize, validateFamily, validateStored } from './validation';
+import { familyFuture, migrate } from './migration';
 import { hasFutureRecords } from './engine';
 
 export const STORAGE_KEY = '@little-stars/data/v1';
+export const LEGACY_KEY = '@little-stars/pre-migration/v1';
 export const RECOVERY_STORAGE_KEY = '@little-stars/recovery/v1';
 export const CORRUPT_STORAGE_KEY = '@little-stars/corrupt/v1';
 
@@ -13,11 +15,11 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : '设备存储不可用';
 }
 
-function decode(text: string, label: string): AppData {
+function decode(text: string, label: string): StoredData {
   try {
     checkSize(text);
     const parsed: unknown = JSON.parse(text);
-    return validateData(parsed);
+    return validateStored(parsed);
   } catch (error) {
     throw new Error(`${label}已损坏，原始数据未被覆盖。请重试或确认恢复备份。${message(error)}`);
   }
@@ -38,17 +40,18 @@ export async function readSnapshot() {
   }
 }
 
-export async function loadData(): Promise<AppData | null> {
+export async function loadData(): Promise<StoredData | null> {
   const snapshot = await readSnapshot();
   if (snapshot.error) throw new Error(snapshot.error);
   return snapshot.data;
 }
 
-export async function readRecoveryBackup(): Promise<AppData | null> {
+export async function readRecoveryBackup(): Promise<StoredData | null> {
   await saveQueue;
   let text: string | null;
   try {
-    text = await AsyncStorage.getItem(RECOVERY_STORAGE_KEY);
+    text = await AsyncStorage.getItem(RECOVERY_STORAGE_KEY) ?? await AsyncStorage.getItem(LEGACY_KEY)
+      ?? await AsyncStorage.getItem(`${LEGACY_KEY}/import`);
   } catch (error) {
     throw new Error(`读取恢复备份失败，请稍后重试。${message(error)}`);
   }
@@ -61,15 +64,15 @@ export class StorageConflict extends Error {
   }
 }
 
-export function assertWritable(data: AppData | null) {
-  if (data && hasFutureRecords(data)) throw new Error('设备日期早于已有记录，当前仅可查看和导出。请校正系统日期后重试。');
+export function assertWritable(data: StoredData | null) {
+  if (data && (data.schemaVersion === 1 ? hasFutureRecords(data) : familyFuture(data))) throw new Error('设备日期早于已有记录，当前仅可查看和导出。请校正系统日期后重试。');
 }
 
-async function persist(data: AppData, expected: string | null, recovery: boolean) {
-  const next = validateData(data);
+async function persist(data: StoredData, expected: string | null, recovery: boolean, imported?: AppData) {
+  const next = validateFamily(migrate(data));
   const write = async () => {
     let previous: string | null;
-    let validPrevious: AppData | null = null;
+    let validPrevious: StoredData | null = null;
     try {
       previous = await AsyncStorage.getItem(STORAGE_KEY);
       if (previous !== expected) throw new StorageConflict();
@@ -84,6 +87,8 @@ async function persist(data: AppData, expected: string | null, recovery: boolean
       assertWritable(next);
       next.revision = (validPrevious?.revision ?? 0) + 1;
       if (!Number.isSafeInteger(next.revision)) throw new Error('记录版本已达上限，请先导出备份。');
+      if (previous && validPrevious?.schemaVersion === 1) await AsyncStorage.setItem(LEGACY_KEY, previous);
+      if (imported) await AsyncStorage.setItem(`${LEGACY_KEY}/import`, JSON.stringify(imported));
       if (previous !== null) {
         await AsyncStorage.setItem(validPrevious ? RECOVERY_STORAGE_KEY : CORRUPT_STORAGE_KEY, previous);
       }
@@ -118,11 +123,11 @@ async function persist(data: AppData, expected: string | null, recovery: boolean
   return operation;
 }
 
-export function saveData(data: AppData, expected: string | null) {
+export function saveData(data: StoredData, expected: string | null) {
   return persist(data, expected, false);
 }
 
 /** Call only after the user confirms an import or recovery replacement. */
-export function restoreData(data: AppData, expected: string | null) {
-  return persist(data, expected, true);
+export function restoreData(data: StoredData, expected: string | null, imported?: AppData) {
+  return persist(data, expected, true, imported ?? (data.schemaVersion === 1 ? data : undefined));
 }

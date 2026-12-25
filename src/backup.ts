@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import type { AppData } from './types';
+import type { FamilyData, StoredData } from './types';
 import { MAX_BACKUP_BYTES, parseBackup, serializeBackup } from './validation';
 
 export const BACKUP_PRIVACY_WARNING =
@@ -32,7 +32,7 @@ export async function hashPin(pin: string): Promise<string> {
   }
 }
 
-export async function exportBackup(data: AppData): Promise<'shared' | 'downloaded'> {
+export async function exportBackup(data: FamilyData): Promise<'shared' | 'downloaded'> {
   const text = serializeBackup(data);
   const filename = `little-stars-${new Date().toISOString().replace(/[:.]/g, '-')}-${exportSequence++}.json`;
   try {
@@ -82,7 +82,7 @@ export async function exportBackup(data: AppData): Promise<'shared' | 'downloade
   }
 }
 
-function pickWebBackup(): Promise<AppData | null> {
+function pickWebBackup(): Promise<StoredData | null> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -98,7 +98,7 @@ function pickWebBackup(): Promise<AppData | null> {
       input.removeEventListener('cancel', onCancel);
       input.remove();
     };
-    const finish = (data: AppData | null) => {
+    const finish = (data: StoredData | null) => {
       if (settled) return;
       settled = true;
       cleanup();
@@ -147,7 +147,7 @@ function pickWebBackup(): Promise<AppData | null> {
 }
 
 /** Import only; the caller must obtain confirmation before replacing local data. */
-export async function pickBackup(): Promise<AppData | null> {
+export async function pickBackup(): Promise<StoredData | null> {
   try {
     if (Platform.OS === 'web') return await pickWebBackup();
     const picker = await import('expo-document-picker');

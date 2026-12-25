@@ -5,17 +5,42 @@ import type { AppData, Task } from '../types';
 import { Button, Card, Icon, IconButton, Txt, common } from '../components/ui';
 import { getCollection, getExperience } from '../collections';
 import { Collectible, CompanionArt } from '../components/CompanionArt';
+import { FamilyManager, type FamilyProps } from '../components/Family';
 
-export default function SettingsScreen({ data, onReplay, onTask, onRules, onExport, onImport, onPin, onLock, busy }: {
+function InstallGuide() {
+  return <Card style={{ padding: 16, gap: 12 }}>
+    <View style={common.between}>
+      <Txt size={18} weight="700">添加到手机桌面</Txt>
+      <Icon name="smartphone" color={theme.purple} />
+    </View>
+    {([
+      ['iPhone · Safari', 'share', '点「分享」→「添加到主屏幕」→「添加」。'],
+      ['Android · Chrome', 'more-vertical', '点右上角菜单 →「安装应用」或「添加到主屏幕」，按提示确认。'],
+    ] as const).map(([title, icon, instructions]) => <View key={title} style={[common.row, { gap: 12 }]}>
+      <View style={{ backgroundColor: theme.purpleLight, padding: 11, borderRadius: 14 }}>
+        <Icon name={icon} color={theme.purpleDark} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Txt weight="700" size={13}>{title}</Txt>
+        <Txt size={12} color={theme.muted}>{instructions}</Txt>
+      </View>
+    </View>)}
+    <Txt size={12} color={theme.purpleDark}>记录只在本机。建议先导出备份，若从桌面打开时没有记录，再导入备份。</Txt>
+  </Card>;
+}
+
+export default function SettingsScreen({ family, updateFamily, data, onReplay, onTask, onRules, onExport, onImport, onPin, onLock, busy }: FamilyProps & {
   onReplay: () => void;
   data: AppData; onTask: (task: Task | null) => void; onRules: () => void; onExport: () => void; onImport: () => void; onPin: () => void; onLock: () => void; busy: boolean;
 }) {
   const penalty = data.settings.penalty;
   const collection = getCollection(data);
-  return <View style={{ gap: 24 }}>
-    <View style={[common.between, { flexWrap: 'wrap' }]}><View><Txt size={28} weight="800">家长小天地 <Txt size={25}>☕</Txt></Txt><Txt size={13} color={theme.muted} style={{ marginTop: 6 }}>一起商量，温柔坚持。让规则适合你们的生活。</Txt></View><Button label="回到孩子模式" icon="lock" onPress={onLock} variant="secondary" /></View>
+  return <View style={{ gap: 16 }}>
+    <View style={[common.between, { flexWrap: 'wrap' }]}><Txt size={23} weight="800">家长小天地 ☕</Txt><Button label="回到孩子模式" icon="lock" onPress={onLock} variant="secondary" /></View>
+    <FamilyManager family={family} updateFamily={updateFamily} busy={busy} onPin={onPin} />
+    <InstallGuide />
     <Card>
-      <View style={common.between}><View style={[common.row, { gap: 15 }]}><View style={{ width: 57, height: 57, borderRadius: 19, backgroundColor: theme.purpleLight, justifyContent: 'center', alignItems: 'center' }}><CompanionArt kind={getExperience(data).collection} size={55} /></View><View><Txt size={18} weight="700">{data.childName}的成长计划</Txt><Txt size={12} color={theme.muted}>从 {data.startedOn} 开始，记录每一点进步</Txt></View></View><IconButton icon="edit-2" label="修改孩子名字和规则" onPress={onRules} /></View>
+      <View style={common.between}><View style={[common.row, { flex: 1, gap: 15 }]}><View style={{ width: 57, height: 57, borderRadius: 19, backgroundColor: theme.purpleLight, justifyContent: 'center', alignItems: 'center' }}><CompanionArt kind={getExperience(data).collection} size={55} /></View><View style={{ flex: 1 }}><Txt size={18} weight="700">{data.childName}的成长计划</Txt><Txt size={12} color={theme.muted}>从 {data.startedOn} 开始，记录每一点进步</Txt></View></View><IconButton icon="edit-2" label="修改孩子名字和规则" onPress={onRules} /></View>
     </Card>
     <Card>
       <View style={[common.between, { marginBottom: 8 }]}><Txt size={18} weight="700">每天做些什么</Txt><Button label="添加任务" icon="plus" onPress={() => onTask(null)} variant="secondary" /></View>
@@ -42,10 +67,10 @@ export default function SettingsScreen({ data, onReplay, onTask, onRules, onExpo
     </Card>
     <Card>
       <View style={common.between}><Txt size={18} weight="700">数据只属于你们</Txt><Icon name="hard-drive" color={theme.green} /></View>
-      <Txt color={theme.muted} size={13} style={{ marginTop: 12, lineHeight: 23 }}>无需登录，没有云端存储。所有任务、打卡、{collection.name}和礼品记录都保存在当前设备。换设备时，导出备份文件，再到新设备导入即可。</Txt>
+      <Txt color={theme.muted} size={13} style={{ marginTop: 12, lineHeight: 23 }}>无需登录，没有云端存储。所有孩子的任务、打卡、奖励和礼品记录都保存在当前设备。换设备时，导出完整家庭备份，再到新设备导入即可。</Txt>
       <View style={[common.wrap, { marginTop: 19 }]}><Button label={busy ? '处理中…' : '导出完整备份'} icon="download" onPress={onExport} disabled={busy} /><Button label="从备份导入" icon="upload" variant="secondary" onPress={onImport} disabled={busy} /></View>
       <View style={[common.hint, { marginTop: 18, backgroundColor: theme.yellowLight }]}><Txt size={12} color="#A18B5F">请定期导出备份。卸载 App 或清理浏览器数据可能丢失记录。备份包含孩子名字、全部记录及家长密码摘要，请保存在私人位置。导入将替换当前记录，不会自动合并。</Txt></View>
     </Card>
-    <View style={{ alignItems: 'center', gap: 5, paddingVertical: 8 }}><Txt size={14} weight="700" color={theme.purple}>星伴 · Little Steps</Txt><Txt size={11} color={theme.subtle}>版本 1.0.0 · 陪伴每一个小小的成长</Txt></View>
+    <View style={{ alignItems: 'center', gap: 5, paddingVertical: 8 }}><Txt size={14} weight="700" color={theme.purple}>星伴 · StarBuddy</Txt><Txt size={11} color={theme.subtle}>版本 1.0.0 · 陪伴每一个小小的成长</Txt></View>
   </View>;
 }

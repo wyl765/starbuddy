@@ -10,7 +10,9 @@ import { useAppData } from './src/useAppData';
 import { collections, defaultExperience, getCollection, getExperience } from './src/collections';
 import { taskCompletion, type CompletionFeedback } from './src/completion';
 import { useReducedMotion } from './src/useReducedMotion';
-import type { AppData, Redemption, Reward, Task } from './src/types';
+import type { AppData, Redemption, Reward, StoredData, Task } from './src/types';
+import { childData, migrate } from './src/migration';
+import { ChildSwitcher } from './src/components/Family';
 import { Button, Card, Icon, IconButton, Loading, Sheet, Txt, common, type IconName } from './src/components/ui';
 import { ConfirmForm, ParentGate, PinForm, ReasonForm } from './src/components/ActionForms';
 import TaskEditor from './src/components/TaskEditor';
@@ -46,7 +48,7 @@ export default function App() {
 function StarApp() {
   useEffect(listenForSound, []);
   const store = useAppData();
-  const { data } = store;
+  const { data, family } = store;
   const [tab, setTab] = useState<Tab>('today');
   const [tourStep, setTourStep] = useState(0);
   const [replaying, setReplaying] = useState(false);
@@ -118,10 +120,12 @@ function StarApp() {
     previousToday.current = today;
   }, [data, date]);
 
-  const confirmImport = (incoming: AppData, recovery = false) => {
+  const confirmImport = (backup: StoredData, recovery = false) => {
+    const household = migrate(backup);
+    const incoming = childData(household);
     const item = getCollection(incoming);
     cancelFeedback();
-    setDialog({ kind: 'confirm', title: recovery ? '恢复本机安全副本' : '确认导入备份', description: `将载入「${incoming.childName}」的记录：${Object.keys(incoming.days).length} 天打卡、${incoming.tasks.length} 个任务、${getProgress(incoming).balance} ${item.unit}可用${item.name}。\n\n这会替换当前所有数据，不会合并。家长密码也会切换为备份中的密码。建议先导出当前记录。`, label: '确认替换并导入', danger: true, action: async () => { await store.replace(incoming); setDate(getToday()); setTab('today'); setParent(false); showNotice('备份已导入，欢迎继续记录成长。'); } });
+    setDialog({ kind: 'confirm', title: recovery ? '恢复本机安全副本' : '确认导入备份', description: `备份包含 ${household.children.length} 个孩子。将载入「${incoming.childName}」的记录：${Object.keys(incoming.days).length} 天打卡、${incoming.tasks.length} 个任务、${getProgress(incoming).balance} ${item.unit}可用${item.name}。\n\n这会替换当前所有数据，不会合并。家长密码也会切换为备份中的密码。建议先导出当前记录。`, label: '确认替换并导入', danger: true, action: async () => { await store.replace(backup); setDate(getToday()); setTab('today'); setParent(false); showNotice('备份已导入，欢迎继续记录成长。'); } });
   };
   const importFile = async () => {
     if (transferBusy) return;
@@ -131,9 +135,9 @@ function StarApp() {
     finally { setTransferBusy(false); }
   };
   const exportFile = async () => {
-    if (!data || transferBusy) return;
+    if (!family || transferBusy) return;
     setTransferBusy(true);
-    try { const result = await exportBackup(data); showNotice(result === 'downloaded' ? '备份文件已下载，请妥善保管。' : '已打开系统分享，请将文件保存到安全位置。'); }
+    try { const result = await exportBackup(family); showNotice(result === 'downloaded' ? '备份文件已下载，请妥善保管。' : '已打开系统分享，请将文件保存到安全位置。'); }
     catch (e) { showNotice(e instanceof Error ? e.message : '无法导出备份。', true); }
     finally { setTransferBusy(false); }
   };
@@ -197,9 +201,10 @@ function StarApp() {
   if (store.loading) return <Loading />;
   if (!data && !store.error) return <><WelcomeScreen onStart={async (initial, quick) => {
     setTourStep(0);
-    await store.replace({ ...initial, tourPending: !quick });
+    await store.replace(migrate({ ...initial, tourPending: !quick }, sound.isMuted()));
   }} onImport={() => void importFile()} busy={transferBusy || store.saving || dialog !== null} />{noticeView}{dialogView()}</>;
   if (!data) return <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg, justifyContent: 'center', padding: 24 }}><Card style={{ maxWidth: 520, width: '100%', alignSelf: 'center', gap: 17 }}><Txt size={28}>🛟</Txt><Txt size={21} weight="700">记录暂时无法打开</Txt><Txt color={theme.muted}>{store.error}</Txt><Txt size={12} color={theme.muted}>为保护已有数据，我们没有创建空白记录或覆盖原文件。</Txt><Button label="重新读取" onPress={() => void store.load()} /><Button label="从本机安全副本恢复" variant="secondary" onPress={() => void recovery()} /><Button label="导入备份文件" variant="ghost" onPress={() => void importFile()} /></Card>{noticeView}{dialogView()}</SafeAreaView>;
+  if (!family) return <Loading />;
   if (store.readOnly || hasFutureRecords(data)) {
     const dates = Object.keys(data.days).sort();
     const last = dates[dates.length - 1];
@@ -209,7 +214,7 @@ function StarApp() {
     return <SafeAreaView style={styles.root}><ScrollView contentContainerStyle={{ padding: 18 }}>
       <Card style={{ gap: 14, maxWidth: 520, width: '100%', alignSelf: 'center' }}>
         <Txt size={22} weight="800" accessibilityRole="alert">设备日期早于已有记录</Txt>
-        <Txt>最新记录是 {last}。当前仅可查看，原始记录不会被覆盖。请校准系统日期和时区，星伴会自动恢复。</Txt>
+        <Txt>家庭中有晚于设备日期的记录。当前仅可查看，原始记录不会被覆盖。请校准系统日期和时区，星伴会自动恢复。</Txt>
         <Button label="导出完整备份" onPress={() => guard(() => void exportFile())} disabled={transferBusy} />
         <View style={common.between}>
           <IconButton icon="chevron-left" label="前一天" disabled={index <= 0} onPress={() => setDate(dates[index - 1])} />
@@ -247,7 +252,7 @@ function StarApp() {
     <StatusBar style="dark" />
     <View style={{ flex: 1, flexDirection: 'row' }}>
       {desktop && <View style={styles.sidebar}>
-        <View style={styles.brand}><View style={styles.brandMark}><Icon name="star" color="white" size={25} /></View><View><Txt size={23} weight="800" color="#5F5387">星伴</Txt><Txt size={8} weight="700" color="#B5ABC8" style={{ letterSpacing: 2 }}>LITTLE STEPS</Txt></View></View>
+        <View style={styles.brand}><View style={styles.brandMark}><Icon name="star" color="white" size={25} /></View><Txt size={16} weight="800" color="#5F5387">星伴 · StarBuddy</Txt></View>
         <Txt size={10} color={theme.subtle} style={{ paddingHorizontal: 18, marginBottom: 15, letterSpacing: 1 }}>每一天，都有小小的进步</Txt>
         <View style={{ gap: 8 }}>{tabs.map((item) => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: tab === item.id }} onPress={() => navigate(item.id)} style={[styles.navItem, tab === item.id && { backgroundColor: theme.purpleLight }, target === item.id && styles.focus]}><Icon name={item.icon} color={tab === item.id ? theme.purple : '#9C9DB0'} size={19} /><Txt weight={tab === item.id ? '700' : '500'} size={14} color={tab === item.id ? theme.purpleDark : '#85889D'}>{item.label}</Txt>{item.id === 'settings' && !parent && <Icon name="lock" size={11} color={theme.subtle} />}</Pressable>)}</View>
         <View style={{ flex: 1 }} />
@@ -259,15 +264,27 @@ function StarApp() {
           <View style={[common.row, { gap: 6 }]}>{!desktop && <StarBuddy size={34}/>}<Txt size={desktop ? 12 : 18} weight={desktop ? '400' : '800'} color={desktop ? theme.muted : theme.purpleDark}>{desktop ? tabs.find((t) => t.id === tab)?.sub + '  /  ' + tabs.find((t) => t.id === tab)?.label : '星伴'}</Txt></View>
           <View style={[common.row, { gap: desktop ? 20 : 10 }]}><View style={[common.row, { gap: 5 }]}><View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: store.saving ? theme.yellow : theme.green }} /><Txt size={10} color={theme.muted}>{store.saving ? '正在保存' : '已保存在本机'}</Txt></View><Pressable onPress={() => parent ? lock() : guard(() => undefined)} accessibilityRole="button" accessibilityLabel={parent ? '锁定家长模式' : '进入家长模式'} style={styles.modePill}><Icon name={parent ? 'unlock' : 'lock'} size={12} color={theme.purple} /><Txt size={11} color={theme.purple}>{parent ? '家长模式' : '孩子模式'}</Txt></Pressable></View>
         </View>
+        {family.children.length > 1 && tab !== 'settings' && <ChildSwitcher family={family} busy={store.saving} onSwitch={id => {
+          cancelFeedback();
+          setReplaying(false);
+          setTourStep(0);
+          setNotice(null);
+          setDate(getToday());
+          scrollRef.current?.scrollTo({ y: 0, animated: false });
+          void store.updateFamily(f => ({ ...f, activeChildId: id })).catch(e => showNotice(e.message, true));
+        }} />}
         {desktop && target && guide}
         <ScrollView ref={scrollRef} contentContainerStyle={{ padding: desktop ? 32 : 15, paddingTop: desktop ? 29 : 10, paddingBottom: 45 }} showsVerticalScrollIndicator={false}>
-          <View style={{ maxWidth: 1240, width: '100%', alignSelf: 'center' }}>
+          <View key={family.activeChildId} style={{ maxWidth: 1240, width: '100%', alignSelf: 'center' }}>
             {!!store.error && <View style={[common.error, { marginBottom: 18 }]}><Txt color={theme.red}>{store.error}</Txt><Button label="重新读取" variant="ghost" onPress={() => void store.load()} /></View>}
-            {tab === 'today' && <TodayScreen guide={tourStep === 0 && guide} data={data} date={selectedDate} parent={parent} saving={store.saving} reducedMotion={reducedMotion} feedback={feedback?.date === selectedDate ? feedback : null} onCustomize={() => { cancelFeedback(); setDialog({ kind: 'experience' }); }} onDate={(next) => { cancelFeedback(); setDate(next); }} onToggle={(id) => completeTask(id, selectedDate)}
+            {tab === 'today' && <TodayScreen onMute={muted => {
+              void store.updateFamily(f => ({ ...f, settings: { ...f.settings, muted } }))
+                .then(() => { if (!muted) sound.play('chirp'); }).catch(e => showNotice(e.message, true));
+            }} guide={tourStep === 0 && guide} data={data} date={selectedDate} parent={parent} saving={store.saving} reducedMotion={reducedMotion} feedback={feedback?.date === selectedDate ? feedback : null} onCustomize={() => { cancelFeedback(); setDialog({ kind: 'experience' }); }} onDate={(next) => { cancelFeedback(); setDate(next); }} onToggle={(id) => completeTask(id, selectedDate)}
               onExcuse={(id) => guard(() => { cancelFeedback(); act((d) => setTaskExcused(d, selectedDate, id, !d.days[selectedDate].excusedIds.includes(id)), '单项请假已更新。'); })} onBonus={() => { cancelFeedback(); guard(() => setDialog({ kind: 'bonus', date: selectedDate })); }} onRest={() => { cancelFeedback(); guard(() => setDialog({ kind: 'rest', date: selectedDate })); }} onRewards={() => navigate('rewards')} onManage={() => navigate('settings')} onHistory={() => navigate('history')} />}
             {tab === 'rewards' && <RewardsScreen data={data} parent={parent} onEdit={editReward} onRedeem={redeem} onGoal={(id) => act((d) => ({ ...d, settings: { ...d.settings, goalRewardId: id } }), '小心愿已经设好了，一起加油！')} onRefund={refund} />}
             {tab === 'history' && <HistoryScreen data={data} onSelectDate={(d) => { setDate(d); navigate('today'); }} />}
-            {tab === 'settings' && parent && <SettingsScreen data={data} onReplay={() => {
+            {tab === 'settings' && parent && <SettingsScreen family={family} updateFamily={store.updateFamily} data={data} onReplay={() => {
               lock(); setDate(getToday()); setTourStep(0); setReplaying(true); navigate('today');
             }} onTask={editTask} onRules={() => setDialog({ kind: 'rules' })} onExport={() => void exportFile()} onImport={() => void importFile()} onPin={() => setDialog({ kind: 'pin' })} onLock={lock} busy={transferBusy || store.saving} />}
           </View>
