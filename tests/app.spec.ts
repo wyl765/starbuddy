@@ -47,6 +47,88 @@ async function complete(page: Page) {
 
 }
 
+test.describe('装到桌面', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const install = (page: Page) => page.getByRole('button', { name: '装到桌面', exact: true });
+
+  for (const browser of ['EdgiOS', 'CriOS', 'Safari', 'MicroMessenger']) {
+    test(`iPhone ${browser} 两步引导`, async ({ page }) => {
+      const family = migrate(createInitialData('小星'));
+      family.children.push(toChild(createInitialData('小满'), 'second'));
+      await page.addInitScript(({ key, family, browser }) => {
+        Object.defineProperty(navigator, 'userAgent', { value: `Mozilla/5.0 (iPhone) ${browser}/18` });
+        localStorage.setItem(key, JSON.stringify(family));
+      }, { key, family, browser });
+      await page.goto('/');
+      await expect(install(page)).toBeInViewport();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const shot = async (name: string) => {
+        if (browser === 'EdgiOS' && process.env.INSTALL_SHOTS) {
+          await page.screenshot({ path: join(process.env.INSTALL_SHOTS, `${name}.png`), animations: 'disabled' });
+        }
+      };
+      const mode = page.getByRole('button', { name: '进入家长模式' });
+      await expect(mode).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('button', { name: '切换到小满' })).toBeInViewport({ ratio: 1 });
+      await expect(page.getByText('今日小任务', { exact: true })).toBeInViewport();
+      const box = await install(page).boundingBox();
+      expect(box!.x + box!.width).toBeLessThan((await mode.boundingBox())!.x);
+      await shot('01-首页装到桌面按钮');
+      await install(page).click();
+      const wechat = browser === 'MicroMessenger';
+      await expect(page.getByText(wechat ? /在默认浏览器打开/ : /点浏览器的「分享」图标/)).toBeVisible();
+      await expect(page.getByText(wechat ? /在浏览器里点「分享」/ : /下滑选「添加到主屏幕」/)).toBeVisible();
+      await expect(page.getByText(/桌面图标和浏览器/)).toBeVisible();
+      await shot('02-装到桌面引导弹窗');
+      if (browser !== 'EdgiOS') return;
+      await page.getByRole('button', { name: '暂不显示' }).click();
+      await expect(install(page)).toHaveCount(0);
+      await page.reload();
+      await expect(mode).toBeVisible();
+      await expect(install(page)).toHaveCount(0);
+      await settings(page);
+      await expect(page.getByText('添加到手机桌面')).toBeVisible();
+      await expect(page.getByText('iPhone · Safari / Edge / Chrome')).toBeVisible();
+    });
+  }
+
+  for (const standalone of ['navigator', 'media']) {
+    test(`${standalone} 独立模式不显示入口`, async ({ page }) => {
+      await page.addInitScript(mode => {
+        if (mode === 'navigator') Object.defineProperty(navigator, 'standalone', { value: true });
+        else {
+          const match = window.matchMedia.bind(window);
+          window.matchMedia = query => match(query === '(display-mode: standalone)' ? 'all' : query);
+        }
+      }, standalone);
+      await start(page);
+      await expect(install(page)).toHaveCount(0);
+    });
+  }
+
+  test('浏览器安装事件只用一次，取消后回退菜单，再次确认后隐藏', async ({ page }) => {
+    await start(page);
+    async function prompt(outcome: string) {
+      expect(await page.evaluate(outcome => {
+        const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+          prompt: async () => { performance.mark('install-call'); },
+          userChoice: Promise.resolve({ outcome }),
+        });
+        return window.dispatchEvent(event);
+      }, outcome)).toBe(false);
+      await install(page).click();
+      return page.evaluate(() => performance.getEntriesByName('install-call').length);
+    }
+    expect(await prompt('dismissed')).toBe(1);
+    await install(page).click();
+    await expect(page.getByText(/选「安装应用」或/)).toBeVisible();
+    await page.getByRole('button', { name: '知道了' }).click();
+    expect(await prompt('accepted')).toBe(2);
+    await expect(install(page)).toHaveCount(0);
+    await expect(page.getByText(/已确认安装/)).toBeVisible();
+  });
+});
+
 test.describe('FRE / P0', () => {
   async function capture(page: Page, name: string) {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));

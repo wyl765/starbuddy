@@ -13,6 +13,7 @@ import { useReducedMotion } from './src/useReducedMotion';
 import type { AppData, Redemption, Reward, StoredData, Task } from './src/types';
 import { childData, migrate } from './src/migration';
 import { ChildSwitcher } from './src/components/Family';
+import { useInstallButton } from './src/components/InstallButton';
 import { Button, Card, Icon, IconButton, Loading, Sheet, Txt, common, type IconName } from './src/components/ui';
 import { ConfirmForm, ParentGate, PinForm, ReasonForm } from './src/components/ActionForms';
 import TaskEditor from './src/components/TaskEditor';
@@ -71,6 +72,7 @@ function StarApp() {
   const { width } = useWindowDimensions();
   const desktop = width >= 900;
   const showNotice = (message: string, error = false) => setNotice({ message, error });
+  const installButton = useInstallButton(showNotice, reducedMotion);
   const cancelFeedback = useCallback(() => { feedbackGeneration.current++; setFeedback(null); }, []);
   const close = () => setDialog(null);
   const lock = useCallback(() => {
@@ -266,8 +268,9 @@ function StarApp() {
         <View style={[common.row, { gap: 10, paddingHorizontal: 12, marginTop: 28, paddingBottom: 4 }]}><View style={styles.avatar}><CompanionArt kind={experience.collection} size={38} /></View><View style={{ flex: 1 }}><Txt size={12} weight="600">{data.childName}的成长日记</Txt><Txt size={10} color={theme.muted}>{parent ? '家长模式已解锁' : '今天也在好好长大'}</Txt></View></View>
       </View>}
       <View style={{ flex: 1 }}>
-        <View style={[styles.topbar, { paddingHorizontal: desktop ? 36 : 20 }]}>
+        <View style={[styles.topbar, { paddingHorizontal: desktop ? 36 : width < 370 ? 8 : 20 }]}>
           <View style={[common.row, { gap: 6 }]}>{!desktop && <StarBuddy size={34}/>}<Txt size={desktop ? 12 : 18} weight={desktop ? '400' : '800'} color={desktop ? theme.muted : theme.purpleDark}>{desktop ? tabs.find((t) => t.id === tab)?.sub + '  /  ' + tabs.find((t) => t.id === tab)?.label : '星伴'}</Txt></View>
+          {tab === 'today' && installButton}
           <View style={[common.row, { gap: desktop ? 20 : 10 }]}><View style={[common.row, { gap: 5 }]}><View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: store.saving ? theme.yellow : theme.green }} /><Txt size={10} color={theme.muted}>{store.saving ? '正在保存' : '已保存在本机'}</Txt></View><Pressable onPress={() => parent ? lock() : guard(() => undefined)} accessibilityRole="button" accessibilityLabel={parent ? '锁定家长模式' : '进入家长模式'} style={styles.modePill}><Icon name={parent ? 'unlock' : 'lock'} size={12} color={theme.purple} /><Txt size={11} color={theme.purple}>{parent ? '家长模式' : '孩子模式'}</Txt></Pressable></View>
         </View>
         {family.children.length > 1 && tab !== 'settings' && <ChildSwitcher family={family} busy={store.saving} onSwitch={id => {
@@ -316,7 +319,7 @@ const styles = StyleSheet.create({
   navItem: { minHeight: 51, borderRadius: 13, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', gap: 13 },
   sidebarQuote: { backgroundColor: '#FAF9FD', borderRadius: 17, padding: 19, marginTop: 35 },
   avatar: { width: 38, height: 38, borderRadius: 13, backgroundColor: '#FAF2E8', alignItems: 'center', justifyContent: 'center' },
-  topbar: { height: 59, borderBottomWidth: 1, borderColor: theme.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FCFCFE' },
+  topbar: { minHeight: 59, flexWrap: 'wrap', alignContent: 'center', borderBottomWidth: 1, borderColor: theme.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FCFCFE' },
   modePill: { minHeight: 38, borderRadius: 10, paddingHorizontal: 12, backgroundColor: theme.purpleLight, flexDirection: 'row', gap: 6, alignItems: 'center' },
   bottomNav: { backgroundColor: 'white', borderTopWidth: 1, borderColor: theme.line, flexDirection: 'row', paddingVertical: 8 },
   bottomItem: { flex: 1, minHeight: 49, alignItems: 'center', justifyContent: 'center', gap: 4 },

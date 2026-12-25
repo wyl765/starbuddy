@@ -6,6 +6,7 @@ import { Button, Card, Icon, IconButton, Txt, common } from '../components/ui';
 import { getCollection, getExperience } from '../collections';
 import { Collectible, CompanionArt } from '../components/CompanionArt';
 import { FamilyManager, type FamilyProps } from '../components/Family';
+import { backupTip, installSteps } from '../pwaInstall';
 
 function InstallGuide() {
   return <Card style={{ padding: 16, gap: 12 }}>
@@ -14,8 +15,9 @@ function InstallGuide() {
       <Icon name="smartphone" color={theme.purple} />
     </View>
     {([
-      ['iPhone · Safari', 'share', '点「分享」→「添加到主屏幕」→「添加」。'],
-      ['Android · Chrome', 'more-vertical', '点右上角菜单 →「安装应用」或「添加到主屏幕」，按提示确认。'],
+      ['微信', 'more-horizontal', installSteps.wechat.join('，再')],
+      ['iPhone · Safari / Edge / Chrome', 'share', installSteps.ios.join('，')],
+      ['Android Chrome / 电脑浏览器', 'more-vertical', installSteps.menu.join('，')],
     ] as const).map(([title, icon, instructions]) => <View key={title} style={[common.row, { gap: 12 }]}>
       <View style={{ backgroundColor: theme.purpleLight, padding: 11, borderRadius: 14 }}>
         <Icon name={icon} color={theme.purpleDark} />
@@ -25,7 +27,7 @@ function InstallGuide() {
         <Txt size={12} color={theme.muted}>{instructions}</Txt>
       </View>
     </View>)}
-    <Txt size={12} color={theme.purpleDark}>记录只在本机。建议先导出备份，若从桌面打开时没有记录，再导入备份。</Txt>
+    <Txt size={12} color={theme.purpleDark}>{backupTip}若从桌面打开时没有记录，再导入备份。</Txt>
   </Card>;
 }
 
