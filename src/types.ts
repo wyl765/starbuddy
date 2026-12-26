@@ -79,7 +79,15 @@ export interface Redemption {
 }
 
 // Legacy file format and single-child projection used by the ledger engine.
+export interface StickerBook {
+  unlockedIds: string[];
+  equippedIds: string[];
+  openedCount: number;
+  lastOpenedId?: string;
+}
+
 export interface AppData {
+  stickerBook?: StickerBook;
   schemaVersion: 1;
   revision?: number;
   tourPending?: boolean;
@@ -98,6 +106,7 @@ export interface AppData {
 }
 
 export type ChildProfile = Omit<AppData, 'schemaVersion' | 'revision' | 'settings'> & {
+  stickerBook: StickerBook;
   id: string;
   settings: Omit<AppData['settings'], 'parentPinHash'>;
 };

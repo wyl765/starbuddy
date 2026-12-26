@@ -5,6 +5,7 @@ import type { AppData, Task } from '../types';
 import { Button, Card, Icon, IconButton, Txt, common } from '../components/ui';
 import { getCollection, getExperience } from '../collections';
 import { Collectible, CompanionArt } from '../components/CompanionArt';
+import { stickerRule } from '../stickers';
 import { FamilyManager, type FamilyProps } from '../components/Family';
 
 export default function SettingsScreen({ family, updateFamily, data, onReplay, onTask, onDeleteTask, onRules, onExport, onImport, onPin, onLock, busy }: FamilyProps & {
@@ -39,6 +40,7 @@ export default function SettingsScreen({ family, updateFamily, data, onReplay, o
         ['star', '每一份努力都算数', `必做任务全部完成 +1，家长可多次奖励，每次 1–99 ${collection.unit}${collection.name}。`],
         ['heart', '身体和心情，永远更重要', '选做和请假项不计入必做。零必做不发基础奖励；整天请假暂停所有奖励，取消后恢复。'],
         ['star', '积攒努力，兑现心愿', '累计收获让伙伴升级。礼品屋兑换只扣余额，不影响已解锁的装扮。'],
+        ['star', '盲盒贴纸收集本', `${stickerRule} 完成当天所有有效必做项算全勤。撤销不收回贴纸，补足进度再发新盒。`],
         ['minus-circle', penalty.enabled ? `每连续 ${penalty.afterDays} 个未完成日，扣 ${penalty.stars} ${collection.unit}${collection.name}` : `未完成不${collection.deduct}`, penalty.enabled ? `已开启约定${collection.deduct} · 只结算已结束日期 · 不扣到负数` : `默认用鼓励帮助坚持。也可以按家庭约定开启${collection.deduct}。`],
       ].map(([icon, title, description]) => <View key={title} style={[common.row, { alignItems: 'flex-start', gap: 13 }]}>{icon === 'star' ? <Collectible kind={getExperience(data).collection} size={22} /> : <Icon name={icon === 'heart' ? 'heart' : 'minus-circle'} color={theme.purple} size={19} />}<View style={{ flex: 1 }}><Txt weight="600" size={13}>{title}</Txt><Txt size={12} color={theme.muted} style={{ marginTop: 3 }}>{description}</Txt></View></View>)}</View>
       <Txt size={11} color={theme.purple} style={{ marginTop: 20 }}>{collection.deduct}规则调整从明天开始，不追溯历史。请假会中断连续未完成计数。</Txt>

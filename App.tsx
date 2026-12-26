@@ -20,6 +20,7 @@ import TaskEditor from './src/components/TaskEditor';
 import RewardEditor from './src/components/RewardEditor';
 import RulesEditor from './src/components/RulesEditor';
 import TodayScreen from './src/screens/TodayScreen';
+import { stickerRule } from './src/stickers';
 import RewardsScreen from './src/screens/RewardsScreen';
 import HistoryScreen from './src/screens/HistoryScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
@@ -263,7 +264,7 @@ function StarApp() {
     <Txt accessibilityLiveRegion="polite" weight="700" color={theme.purpleDark} size={13}>
       {tourStep + 1} / 3　{[
         `和孩子一起点一下试试！全部必做打完，就能获得今天的 1 ${collection.unit}${collection.name}。`,
-        `攒够${collection.name}，来${collection.shortName}礼品屋兑换刚才约好的心愿。`,
+        `攒够${collection.name}，来${collection.shortName}礼品屋兑换刚才约好的心愿。贴纸本另算：${stickerRule}`,
         '家长设置里可以改任务，今日计划里可以请假、多次奖励。建议顺手设 4 位 PIN，防止孩子误点。',
       ][tourStep]}
     </Txt>
@@ -302,7 +303,7 @@ function StarApp() {
         <ScrollView ref={scrollRef} contentContainerStyle={{ padding: desktop ? 32 : 15, paddingTop: desktop ? 29 : 10, paddingBottom: 45 }} showsVerticalScrollIndicator={false}>
           <View key={family.activeChildId} style={{ maxWidth: 1240, width: '100%', alignSelf: 'center' }}>
             {!!store.error && <View style={[common.error, { marginBottom: 18 }]}><Txt color={theme.red}>{store.error}</Txt><Button label="重新读取" variant="ghost" onPress={() => void store.load()} /></View>}
-            {tab === 'today' && <TodayScreen key={`${selectedDate}:${store.syncEpoch}`} onMute={muted => {
+            {tab === 'today' && <TodayScreen saveBook={store.commit} key={`${store.family?.activeChildId}:${selectedDate}:${store.syncEpoch}`} onMute={muted => {
               if (!muted) sound.unlock(true);
               void store.updateFamily(f => ({ ...f, settings: { ...f.settings, muted } }))
                 .then(() => { if (!muted) sound.play('chirp'); }).catch(e => showNotice(e.message, true));

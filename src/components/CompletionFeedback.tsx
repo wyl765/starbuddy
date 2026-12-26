@@ -2,9 +2,13 @@ import React, { useEffect, useRef, useState, useSyncExternalStore, type ReactNod
 import { AccessibilityInfo, Animated, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { collections, getCompanionName } from '../collections';
 import type { CompletionFeedback } from '../completion';
-import type { Experience, Progress } from '../types';
+import type { AppData, Experience, Progress } from '../types';
+import { packProgress } from '../engine';
+import { stickers } from '../stickers';
+import { StickerAlbum, type SaveBook } from './StickerAlbum';
+import { StickerArt } from './StickerArt';
 import { Collectible, CollectionScene, CompanionArt } from './CompanionArt';
-import { IconButton, Sheet, Txt, common } from './ui';
+import { IconButton, Txt, common } from './ui';
 import { Burst, Floating, Sky, StarBuddy } from './Sky';
 import { sound } from '../chime';
 import { greeting } from '../soundControl';
@@ -39,12 +43,19 @@ export function TaskPulse({ children, event, reduced }: { children: ReactNode; e
 
 const greetings = ['击掌！我们一起慢慢来。', '先挑一件你想做的小事吧。', '休息一下，再出发也很好。'];
 
-const stickers = [
-  [0,'star','初见星宝'], [1,'flower','勇气花'], [3,'dinosaur','探险龙'],
-  [5,'heart','暖心糖'], [7,'shell','海风铃'], [14,'gem','星光钻'],
-] as const;
+function Decoration({ id, index, reduced }: { id: string; index: number; reduced: boolean }) {
+  const [tap, setTap] = useState(0);
+  const transform = useBounce(tap, 0, reduced);
+  return <Pressable testID="home-sticker" accessibilityRole="button" accessibilityLabel={`首页贴纸：${stickers.find(s => s.id === id)?.name}`}
+    onPress={() => { sound.play(index === 1 ? 'chirp' : 'purr'); setTap(n => n + 1); }}
+    style={[{position:'absolute',transform:[{rotate:index===1?'13deg':'-12deg'}]},
+      index===0?{top:1,left:2}:index===1?{bottom:2,right:0}:{bottom:1,left:1}]}>
+    <Animated.View style={{transform}}><StickerArt id={id} size={44}/></Animated.View>
+  </Pressable>;
+}
 
-export function CompanionPanel({ onMute, experience, feedback, reduced, onCustomize, resting, progress, remaining, onRewards }: {
+export function CompanionPanel({ data, saveBook, onMute, experience, feedback, reduced, onCustomize, resting, progress, remaining, onRewards }: {
+  data: AppData; saveBook: SaveBook;
   onMute: (muted: boolean) => void;
   progress: Progress; remaining?: number; onRewards: () => void;
   experience: Experience; feedback: CompletionFeedback | null; reduced: boolean; onCustomize: () => void; resting: boolean;
@@ -64,12 +75,13 @@ export function CompanionPanel({ onMute, experience, feedback, reduced, onCustom
   const size = mini ? 88 : narrow ? Math.min(138, width - 282) : width < 600 ? 138 : 164;
   const earned = progress.totalEarned;
   const level = [1, 5, 14].filter(n => earned >= n).length;
-  const next = stickers.find(([n]) => n > earned);
+  const packs = data.stickerBook?.openedCount === stickers.length ? 0 : packProgress(data).availablePacks;
   const item = collections[experience.collection];
   const message = resting ? '今天好好休息，我们不着急。' : feedback && wave.afterFeedback !== feedback.id ? '这份认真，我看见啦！' : wave.count ? greetings[(wave.count - 1) % greetings.length] : '点点我，来个击掌吧！';
   return <View style={styles.companion}>
     <View style={[common.row,{justifyContent:'center',paddingHorizontal:mini?4:narrow?8:14,paddingVertical:mini?3:10,gap:mini?2:narrow?6:10}]}>
       <Sky/>
+      <View style={{width:size,alignSelf:'stretch',justifyContent:'center',minHeight:size}}>
       <Pressable accessibilityRole="button" accessibilityLabel={`和${getCompanionName(experience)}击掌`} onPress={() => {
         sound.play(greeting(wave.count));
         setWave(previous => ({count:previous.count+1,afterFeedback:feedback?.id ?? 0}));
@@ -79,14 +91,19 @@ export function CompanionPanel({ onMute, experience, feedback, reduced, onCustom
         </Floating>
         {!!wave.count && !reduced && <Burst key={wave.count} hearts/>}
       </Pressable>
+      {data.stickerBook?.equippedIds.map((id,index) => <Decoration key={id} id={id} index={index} reduced={reduced}/>)}
+      </View>
       <View style={{flex:1,maxWidth:340,gap:mini?3:9}}>
         <View style={{backgroundColor:'white',borderRadius:19,borderBottomLeftRadius:4,paddingHorizontal:mini?8:14,paddingVertical:mini?4:10}}>
           <Txt size={mini?13:17} weight="800" color={theme.purpleDark}>{getCompanionName(experience)}陪着你</Txt>
           <Txt size={mini?11:14} accessibilityLiveRegion="polite">{soundError || message}</Txt>
         </View>
-        <View style={[common.row,{gap:mini?4:6,flexWrap:'wrap'}]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="贴纸图鉴" onPress={()=>{ sound.play('stamp'); setAlbum(true); }} style={[styles.customize,{backgroundColor:'#ffdf76',flexGrow:1.4,paddingHorizontal:mini?6:8}]}>
-            <Txt size={mini?11:13} weight="800" color="#654020">{width<370?'图鉴':narrow?'贴纸图鉴':'✦ 贴纸图鉴'}</Txt>
+        <View style={[common.row,{gap:narrow?4:6,flexWrap:width<360?'wrap':'nowrap'}]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="贴纸本" onPress={()=>{ sound.play('stamp'); setAlbum(true); }} style={[styles.customize,{backgroundColor:'#ffdf76',flexGrow:1.4,paddingHorizontal:5}]}>
+            <Txt size={mini?11:13} weight="800" color="#654020">贴纸本</Txt>
+            {packs>0 && <View style={{position:'absolute',right:-3,top:-7,borderRadius:12,backgroundColor:'#ca284e',minWidth:19,alignItems:'center',paddingHorizontal:4}}>
+              <Txt size={11} weight="800" color="white">{packs>99?'99+':packs}</Txt>
+            </View>}
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="装扮我的小世界" onPress={onCustomize} style={[styles.customize,{flexGrow:1}]}>
             <Txt size={mini?11:13} weight="700" color={theme.purpleDark}>装扮</Txt>
@@ -113,25 +130,7 @@ export function CompanionPanel({ onMute, experience, feedback, reduced, onCustom
       <Txt size={mini?11:14} weight="700" color="#a44d28">🔥 连续 {progress.streak} 天</Txt>
       <Txt size={mini?11:13} weight="700" color={theme.purpleDark}>{remaining===undefined?'选个心愿':remaining>0?`心愿还差 ${remaining} ${item.unit}`:'心愿达成啦'} ›</Txt>
     </Pressable>
-    {album && <Sheet title="贴纸图鉴" subtitle="每一份收获都会留下印记，兑换礼物不会用掉贴纸。" reducedMotion={reduced} onClose={()=>setAlbum(false)}>
-      <View style={[common.row,{borderRadius:22,overflow:'hidden',padding:14,gap:12}]}>
-        <Sky/><View><StarBuddy size={92} level={level}/></View>
-        <View style={{flex:1,backgroundColor:'#fff',borderRadius:16,padding:10}}>
-          <Txt weight="800" size={16}>星宝 · {['初生','披风','博士','皇冠'][level]}</Txt>
-          <Txt size={13} color={theme.purpleDark}>{next ? `再收集 ${next[0]-earned} ${item.unit}${item.name}，就能点亮${next[2]}！`:'整片星空都亮啦！'}</Txt>
-        </View>
-      </View>
-      <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap:14,marginVertical:20}}>
-        {stickers.map(([n,kind,name])=>{
-          const open=earned>=n;
-          return <Pressable key={kind} disabled={!open} accessibilityRole="button" accessibilityLabel={`${name}，${open?'已点亮':'未点亮'}`} onPress={()=>sound.play(n ? 'victory' : 'stamp')} style={{width:width<400?'48%':'31%',alignItems:'center',borderRadius:20,paddingVertical:14,gap:5,backgroundColor:collections[kind].bg,borderWidth:2,borderColor:open?collections[kind].accent:collections[kind].line}}>
-            <View style={{opacity:open?1:.43}}><CompanionArt kind={kind} size={70}/></View>
-            <Txt weight="800">{name}</Txt>
-            <Txt size={12} color={open?theme.green:theme.muted}>{open?'✓ 已点亮':`累计 ${n} ${item.unit}`}</Txt>
-          </Pressable>;
-        })}
-      </View>
-    </Sheet>}
+    {album && <StickerAlbum data={data} save={saveBook} reduced={reduced} close={() => setAlbum(false)}/>}
   </View>;
 }
 

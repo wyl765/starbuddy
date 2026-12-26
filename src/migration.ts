@@ -1,9 +1,10 @@
 import { getProgress, hasFutureRecords, reconcile } from './engine';
+import { emptyBook } from './stickers';
 import type { AppData, ChildProfile, FamilyData, StoredData } from './types';
 
 export function toChild(data: AppData, id: string): ChildProfile {
   const { schemaVersion, revision, settings: { parentPinHash, ...settings }, ...child } = data;
-  return { id, ...child, settings };
+  return { id, ...child, settings, stickerBook: child.stickerBook ?? emptyBook() };
 }
 
 export function childData(family: FamilyData, id = family.activeChildId): AppData {
@@ -18,7 +19,10 @@ export function childData(family: FamilyData, id = family.activeChildId): AppDat
 }
 
 export function migrate(data: StoredData, muted = false): FamilyData {
-  if (data.schemaVersion === 2) return data;
+  if (data.schemaVersion === 2) {
+    if (data.children.every(child => child.stickerBook)) return data;
+    return { ...data, children: data.children.map(child => ({ ...child, stickerBook: child.stickerBook ?? emptyBook() })) };
+  }
   const family: FamilyData = {
     schemaVersion: 2, activeChildId: 'first',
     ...(data.revision === undefined ? {} : { revision: data.revision }),

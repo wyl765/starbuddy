@@ -6,6 +6,7 @@ import { addDays, createInitialData, getProgress, getToday, reconcile } from '..
 import { parseBackup, serializeBackup, validateFamily } from '../src/validation';
 import { childData, migrate, toChild, updateActive } from '../src/migration';
 import type { AppData } from '../src/types';
+import { stickers } from '../src/stickers';
 
 const key = '@little-stars/data/v1';
 const errors: string[] = [];
@@ -260,7 +261,7 @@ test('390px 双孩：添加、秒切、独立打卡、全家备份与 PIN 删除
   await capture('03-家长设置多孩与规则');
   await button('回到孩子模式').click();
   await expect(page.getByTestId('collection-balance')).toHaveText('3 颗星星');
-  const album = button('贴纸图鉴').getByText(/贴纸图鉴/);
+  const album = button('贴纸本').getByText(/贴纸本/);
   await expect(album).toBeInViewport({ ratio: 1 });
   expect(await album.evaluate(el => {
     const range = document.createRange();
@@ -532,10 +533,82 @@ test('mute and earned stickers survive reload without spending the reward', asyn
   await page.getByTestId('daily-harvest').waitFor();
   await page.reload();
   await expect(page.getByRole('button', { name: '开启音效' })).toBeVisible();
-  await page.getByRole('button', { name: '贴纸图鉴' }).click();
-  await expect(page.getByText('✓ 已点亮')).toHaveCount(2);
-  await expect(page.getByText('星宝 · 披风')).toBeVisible();
+  await page.getByRole('button', { name: '贴纸本' }).click();
+  await expect(page.getByText('0 / 24')).toBeVisible();
+  await expect(page.getByText('任务打卡 4/10')).toBeVisible();
+  await expect(page.getByText('全勤天数 1/3')).toBeVisible();
   expect(getProgress(await saved(page)).balance).toBe(1);
+});
+
+test('390px 盲盒：历史进度、开箱揭晓、贴到首页、刷新和取下', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const today = getToday();
+  const data = reconcile(createInitialData('小满', addDays(today, -5)));
+  for (const day of Object.values(data.days)) day.completedIds = day.tasks.slice(0, day.date === today ? 2 : 4).map(t => t.id);
+  data.stickerBook = { unlockedIds: ['rocket', 'planet', 'fox'], equippedIds: ['rocket', 'fox'], openedCount: 3, lastOpenedId: 'fox' };
+  await page.addInitScript(({ key, data }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(data));
+  }, { key, data });
+  const shot = async (name: string) => {
+    await page.evaluate(async () => { await document.fonts.ready; });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (process.env.STICKER_SHOTS) await page.screenshot({ path: join(process.env.STICKER_SHOTS, `${name}.png`), animations: 'disabled' });
+  };
+  const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
+  await page.goto('/');
+  const tops = await Promise.all(['贴纸本', '装扮我的小世界', '关闭音效', '试听音效'].map(async name => {
+    await expect(button(name)).toBeInViewport({ ratio: 1 });
+    return (await button(name).boundingBox())!.y;
+  }));
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(2);
+  await button('贴纸本').click();
+  await expect(page.getByText('3 / 24')).toBeVisible();
+  await expect(button(/神秘贴纸/)).toHaveCount(21);
+  await shot('01-贴纸盲盒收集本');
+  await button(/可拆 1 个/).click();
+  await expect(page.getByTestId('unwrapping')).toBeVisible();
+  await expect(page.getByText('收集进度 4 / 24')).toBeVisible();
+  if (process.env.STICKER_SHOTS) {
+    // Capture the confetti after it has cleared the sticker's face.
+    await page.waitForTimeout(380);
+    await shot('02-拆开盲盒揭晓瞬间');
+  }
+  await button('贴到首页').click();
+  await expect(button('从首页取下')).toBeVisible();
+  await button('回到贴纸本').click();
+  await expect(button(/可拆 0 个/)).toBeDisabled();
+  await button('关闭').click();
+  await page.reload();
+  const home = page.getByTestId('home-sticker');
+  await expect(home).toHaveCount(3);
+  const book = (await saved(page)).stickerBook!;
+  expect(book.equippedIds).toEqual(['rocket', 'fox', book.lastOpenedId]);
+  expect(book.openedCount).toBe(4);
+  await shot('03-贴纸装扮到首页效果');
+  await home.last().click();
+  await button('贴纸本').click();
+  await button('汽水火箭，普通').click();
+  await button('从首页取下').click();
+  await expect(button('贴到首页')).toBeVisible();
+  await button('关闭').click();
+  await expect(home).toHaveCount(2);
+});
+
+test('最后一张隐藏彩蛋：减少动效直接揭晓，大满贯后不再显示拆盒入口', async ({ page }) => {
+  const data = reconcile(createInitialData('小鹿', addDays(getToday(), -35)));
+  for (const day of Object.values(data.days)) day.completedIds = day.tasks.map(t => t.id);
+  data.settings.experience = { collection: 'star', companionName: '', reduceMotion: true };
+  data.stickerBook = { unlockedIds: stickers.filter(s => s.id !== 'deer').map(s => s.id), equippedIds: [], openedCount: 23 };
+  await page.addInitScript(({ key, data }) => localStorage.setItem(key, JSON.stringify(data)), { key, data });
+  await page.goto('/');
+  await page.getByRole('button', { name: '贴纸本' }).click();
+  await page.getByRole('button', { name: /可拆/ }).click();
+  await expect(page.getByTestId('unwrapping')).toHaveCount(0);
+  await expect(page.getByText('花冠小鹿', { exact: true })).toBeVisible();
+  await expect(page.getByText('全图鉴大满贯🏆')).toBeVisible();
+  await page.getByRole('button', { name: '回到贴纸本' }).click();
+  await expect(page.getByText('24 / 24')).toBeVisible();
+  await expect(page.getByRole('button', { name: /可拆/ })).toHaveCount(0);
 });
 
 test('first launch asks for a nickname before creating data and remembers it after reload', async ({ page }) => {

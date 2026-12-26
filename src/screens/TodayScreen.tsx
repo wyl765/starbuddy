@@ -10,8 +10,10 @@ import { getCollection, getExperience } from '../collections';
 import type { CompletionFeedback } from '../completion';
 import { Collectible, CollectionScene } from '../components/CompanionArt';
 import { CompanionPanel, TaskPulse } from '../components/CompletionFeedback';
+import type { SaveBook } from '../components/StickerAlbum';
 
 interface Props {
+  saveBook: SaveBook;
   onMute: (muted: boolean) => void;
   guide?: React.ReactNode;
   data: AppData;
@@ -32,7 +34,7 @@ interface Props {
   onCustomize: () => void;
 }
 
-export default function TodayScreen({ onMute, guide, data, date, onDate, onToggle, onExcuse, onUndoBonus, onBonus, onRest, onRewards, onManage, onHistory, parent, saving, reducedMotion, feedback, onCustomize }: Props) {
+export default function TodayScreen({ saveBook, onMute, guide, data, date, onDate, onToggle, onExcuse, onUndoBonus, onBonus, onRest, onRewards, onManage, onHistory, parent, saving, reducedMotion, feedback, onCustomize }: Props) {
   const { width } = useWindowDimensions();
   const compact = width < 760;
   const smallPhone = width < 380;
@@ -69,7 +71,7 @@ export default function TodayScreen({ onMute, guide, data, date, onDate, onToggl
 
     <View style={{ flexDirection: twoColumns ? 'row' : 'column', gap: 24, alignItems: 'stretch' }}>
       <View style={{ flex: twoColumns ? 1 : undefined, gap: compact ? 14 : 22 }}>
-        <CompanionPanel onMute={onMute} progress={progress} remaining={goal ? goal.cost - progress.balance : undefined} onRewards={onRewards} experience={experience} feedback={feedback} reduced={reducedMotion} onCustomize={onCustomize} resting={!!day.restReason} />
+        <CompanionPanel data={data} saveBook={saveBook} onMute={onMute} progress={progress} remaining={goal ? goal.cost - progress.balance : undefined} onRewards={onRewards} experience={experience} feedback={feedback} reduced={reducedMotion} onCustomize={onCustomize} resting={!!day.restReason} />
         {guide}
         <Card style={guide ? { padding: 9, borderWidth: 2, borderColor: theme.purple } : { padding: 0, borderWidth: 0, backgroundColor: 'transparent', boxShadow:'none' }}>
           <View style={[common.between, { marginBottom: 5 }]}>

@@ -1,3 +1,4 @@
+import { stickers } from './stickers';
 import type {
   AppData,
   FamilyData,
@@ -218,6 +219,26 @@ function validateLedger(data: AppData, today: string): void {
 }
 
 /** Rebuild each supported field rather than trusting imported object shapes. */
+function validateBook(input: unknown) {
+  const fields = object(input, '贴纸本');
+  const last = Object.hasOwn(fields, 'lastOpenedId');
+  const book = object(fields, '贴纸本', ['unlockedIds', 'equippedIds', 'openedCount', ...(last ? ['lastOpenedId'] : [])]);
+  function ids(value: unknown, allowed: string[], max: number) {
+    const list = array(value, '贴纸', max).map(id => {
+      if (typeof id !== 'string' || !allowed.includes(id)) invalid('贴纸', '编号无效或尚未收集');
+      return id;
+    });
+    if (new Set(list).size !== list.length) invalid('贴纸', '不能重复');
+    return list;
+  }
+  const unlockedIds = ids(book.unlockedIds, stickers.map(s => s.id), stickers.length);
+  const equippedIds = ids(book.equippedIds, unlockedIds, 3);
+  const openedCount = unlockedIds.length;
+  if (book.openedCount !== openedCount) invalid('贴纸本', '开盒数与贴纸数不符');
+  if (last && (!openedCount || book.lastOpenedId !== unlockedIds[openedCount - 1])) invalid('贴纸本', '最近一张贴纸无效');
+  return { unlockedIds, equippedIds, openedCount, ...(last ? { lastOpenedId: unlockedIds[openedCount - 1] } : {}) };
+}
+
 export function validateData(input: unknown): AppData {
   const now = new Date();
   const today = localDate(now);
@@ -270,7 +291,9 @@ export function validateData(input: unknown): AppData {
   const fields = object(input, 'data');
   const hasRevision = Object.hasOwn(fields, 'revision');
   const hasTour = Object.hasOwn(fields, 'tourPending');
+  const hasBook = Object.hasOwn(fields, 'stickerBook');
   const source = object(fields, 'data', [
+    ...(hasBook ? ['stickerBook'] : []),
     'schemaVersion', 'childName', 'startedOn', 'tasks', 'days', 'rewards', 'redemptions', 'settings',
     ...(hasRevision ? ['revision'] : []), ...(hasTour ? ['tourPending'] : []), ...capFields(fields),
   ]);
@@ -432,6 +455,7 @@ export function validateData(input: unknown): AppData {
   }
   const data: AppData = {
     schemaVersion: 1,
+    ...(hasBook ? { stickerBook: validateBook(source.stickerBook) } : {}),
     ...(hasRevision ? { revision: integer(source.revision, 'revision', 0, Number.MAX_SAFE_INTEGER) } : {}),
     ...(hasTour ? { tourPending: boolean(source.tourPending, 'tourPending') } : {}),
     childName: text(source.childName, 'childName', 20, true),

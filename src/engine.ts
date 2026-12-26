@@ -1,7 +1,9 @@
 import type { AppData, DayRecord, DaySummary, DayTask, LedgerEntry, Progress, Reward, Task } from './types';
 import { getCollection } from './collections';
 
+import { drawSticker, emptyBook } from './stickers';
 const DAY_LIMIT = 7_320;
+
 export function getToday(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
@@ -39,7 +41,7 @@ export function createInitialData(childName: string, today = getToday()): AppDat
     { id: 'exercise', title: '快乐运动', note: '动一动，能量满满', icon: 'sport', minutes: 30, weekdays, required: true, archived: false },
   ];
   return reconcile({
-    schemaVersion: 1, childName: name, startedOn: today, tasks, days: {},
+    schemaVersion: 1, childName: name, startedOn: today, tasks, days: {}, stickerBook: emptyBook(),
     rewards: [
       { id: 'blind-box', title: '一个惊喜盲盒', note: '打开一份未知的小惊喜', icon: 'gift', cost: 8, archived: false },
       { id: 'favorite-toy', title: '心爱的玩具', note: '那个一直想带回家的小伙伴', icon: 'toy', cost: 15, archived: false },
@@ -91,6 +93,36 @@ export function summarizeDay(day: DayRecord, today = getToday()): DaySummary {
     status: day.restReason || exempt ? 'rest' : !required.length ? 'unscheduled' : allComplete ? 'complete' : day.date < today ? 'missed' : 'pending',
   };
 }
+export function packProgress(data: AppData, today = getToday()) {
+  let totalCompletedTasks = 0, totalPerfectDays = 0;
+  for (const day of Object.values(data.days)) {
+    if (day.date > today) continue;
+    const summary = summarizeDay(day, today);
+    totalCompletedTasks += summary.completedCount + summary.optionalDone;
+    if (summary.allComplete) totalPerfectDays++;
+  }
+  const earnedPacks = 1 + Math.floor(totalCompletedTasks / 10) + Math.floor(totalPerfectDays / 3);
+  const availablePacks = Math.max(0, earnedPacks - (data.stickerBook?.openedCount ?? 0));
+  return { totalCompletedTasks, totalPerfectDays, earnedPacks, availablePacks };
+}
+
+export function openPack(data: AppData, random = Math.random) {
+  const book = data.stickerBook ?? emptyBook();
+  if (!packProgress(data).availablePacks) throw new Error('还没有可拆的盲盒。');
+  const { id } = drawSticker(book, random);
+  return { ...data, stickerBook: { ...book, openedCount: book.openedCount + 1,
+    unlockedIds: [...book.unlockedIds, id], lastOpenedId: id } };
+}
+
+export function toggleSticker(data: AppData, id: string) {
+  const book = data.stickerBook;
+  if (!book?.unlockedIds.includes(id)) throw new Error('还没有收集到这张贴纸。');
+  const equippedIds = book.equippedIds.includes(id)
+    ? book.equippedIds.filter(item => item !== id) : [...book.equippedIds, id];
+  if (equippedIds.length > 3) throw new Error('首页最多贴 3 张，先取下一张吧。');
+  return { ...data, stickerBook: { ...book, equippedIds } };
+}
+
 export function getProgress(input: AppData, today = getToday()): Progress {
   // During a clock rollback, display the ledger as of its last recorded day.
   if (hasFutureRecords(input, today)) today = Object.keys(input.days).reduce((last, d) => d > last ? d : last, input.startedOn);
