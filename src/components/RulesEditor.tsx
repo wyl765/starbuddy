@@ -96,7 +96,7 @@ export default function RulesEditor({ data, onSave, onClose }: Props) {
           <View style={styles.section}>
             <View style={styles.sectionHeading}>
               <Txt size={15} weight="800">{collection.name}怎样获得？</Txt>
-              <View style={styles.smallBadge}><Txt size={11} weight="700" color={theme.purpleDark}>每天最多 2 {collection.unit}</Txt></View>
+              <View style={styles.smallBadge}><Txt size={11} weight="700" color={theme.purpleDark}>逐笔累加</Txt></View>
             </View>
             <View style={styles.earningCard}>
               <View style={styles.ruleRow}>
@@ -108,10 +108,10 @@ export default function RulesEditor({ data, onSave, onClose }: Props) {
               </View>
               <View style={styles.divider} />
               <View style={styles.ruleRow}>
-                <View style={[styles.ruleNumber, { backgroundColor: theme.purpleLight }]}><Txt size={17} weight="800" color={theme.purpleDark}>+1</Txt></View>
+                <View style={[styles.ruleNumber, { backgroundColor: theme.purpleLight }]}><Txt size={17} weight="800" color={theme.purpleDark}>＋</Txt></View>
                 <View style={styles.ruleText}>
                   <Txt size={14} weight="700">为特别的努力鼓掌</Txt>
-                  <Txt size={12} color={theme.muted} style={styles.bodyText}>家长每天可额外奖励 1 {collection.unit}{collection.name}，记下值得表扬的小进步。</Txt>
+                  <Txt size={12} color={theme.muted} style={styles.bodyText}>家长可多次奖励，每次 1–99 {collection.unit}{collection.name}，记下值得表扬的小进步。</Txt>
                 </View>
               </View>
             </View>

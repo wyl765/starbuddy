@@ -87,8 +87,7 @@ test.describe('装到桌面', () => {
       await expect(mode).toBeVisible();
       await expect(install(page)).toHaveCount(0);
       await settings(page);
-      await expect(page.getByText('添加到手机桌面')).toBeVisible();
-      await expect(page.getByText('iPhone · Safari / Edge / Chrome')).toBeVisible();
+      await expect(page.getByText(/添加到手机桌面|iPhone · Safari|每日上限|每天最多/)).toHaveCount(0);
     });
   }
 
@@ -256,8 +255,9 @@ test('390px 双孩：添加、秒切、独立打卡、全家备份与 PIN 删除
   await expect(button('切换到小满')).toBeVisible();
   await button('切换到小满').click();
   await expect(button('切换到豆豆')).toBeVisible();
-  await expect(page.getByText(/Android.*Chrome/)).toBeInViewport({ ratio: 1 });
-  await capture('03-家长设置多孩与桌面安装');
+  await expect(page.getByText(/Android.*Chrome|添加到手机桌面/)).toHaveCount(0);
+  await expect(page.getByText('小满的成长计划')).toBeVisible();
+  await capture('03-家长设置多孩与规则');
   await button('回到孩子模式').click();
   await expect(page.getByTestId('collection-balance')).toHaveText('3 颗星星');
   const album = button('贴纸图鉴').getByText(/贴纸图鉴/);
@@ -445,7 +445,8 @@ test('音频解码失败时，击掌、试听、打卡与满贯仍启动非静�
 
 test('专注计时：暂停、重置、后台恢复、三声提示和归零打卡', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.clock.install();
+  // Keep the simulated 44 minutes within one plan day, even on late-night runs.
+  await page.clock.install({ time: new Date(`${getToday()}T12:00:00`) });
   await page.addInitScript(() => {
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
@@ -624,23 +625,83 @@ test('existing records including the old default nickname are not reset or sent 
   expect(await page.evaluate(() => localStorage.getItem('@little-stars/pre-migration/v1'))).toBe(JSON.stringify(existing));
 });
 
-test('real check-ins earn one star, parent bonus caps at two and survives reload', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+test('手机同日多笔奖励、逐笔撤销与重载', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const shot = async (name: string) => {
+    if (process.env.BONUS_SHOTS) {
+      if (await button('关闭提示').isVisible()) await button('关闭提示').click();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await page.screenshot({ path: join(process.env.BONUS_SHOTS, `${name}.png`), animations: 'disabled' });
+    }
+  };
   await start(page);
-  expect(getProgress(await saved(page)).balance).toBe(0);
   await complete(page);
-  expect(getProgress(await saved(page)).balance).toBe(1);
-  await page.getByRole('button', { name: '奖励一颗额外星星', exact: true }).click();
+  await button('额外奖励').click();
   await unlock(page);
-  await page.getByLabel('记录今天的闪光时刻', { exact: true }).fill('主动帮妈妈收拾餐桌');
-  await page.getByRole('button', { name: '奖励 1 颗星星', exact: true }).click();
-  await expect(page.getByText('今天有一份特别的闪光', { exact: true })).toBeVisible();
-  expect(getProgress(await saved(page)).balance).toBe(2);
+  await button('+2').click();
+  await page.getByLabel('记录今天的闪光时刻', { exact: true }).fill('主动整理书包');
+  await button('奖励 2 颗星星').focus();
+  await shot('01-自定义额外加星弹窗');
+  await button('奖励 2 颗星星').click();
+  await expect(page.getByText('+2 颗 · 主动整理书包')).toBeVisible();
+  await button('额外奖励').click();
+  await page.getByLabel('数量（1–99 颗）').fill('100');
+  await expect(button('确认奖励')).toBeDisabled();
+  await page.getByLabel('数量（1–99 颗）').fill('11');
+  await button('＋').click();
+  await button('专注认真').click();
+  await button('奖励 12 颗星星').click();
+  await expect(page.getByText('+12 颗 · 专注认真')).toBeVisible();
+  await button('额外奖励').click();
+  await button('+5').click();
+  await button('特别贴心').click();
+  await button('奖励 5 颗星星').click();
+  await expect(page.getByText('+5 颗 · 特别贴心')).toBeVisible();
+  expect(getProgress(await saved(page)).balance).toBe(20);
+  await expect(page.getByTestId('collection-balance')).toContainText('20');
+  await expect(page.getByText('+20 颗', { exact: true })).toBeVisible();
+  await button('成长足迹').click();
+  await expect(page.getByRole('button', { name: /20颗星星/ })).toBeVisible();
+  await page.getByText('完成全部必做任务', { exact: true }).evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await expect(button('撤销')).toHaveCount(3);
+  await shot('02-同日多次额外加星流水');
+  await button('撤销').nth(1).click();
+  await button('确认撤销').click();
+  await expect(page.getByText('专注认真')).toHaveCount(0);
+  expect(getProgress(await saved(page)).balance).toBe(8);
+  await settings(page);
+  await expect(page.getByText(/添加到手机桌面|每天最多|每日星数上限/)).toHaveCount(0);
+  await page.getByText('每一份努力都算数').evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await shot('03-家长设置已去桌面安装与上限');
+  await button('今日计划').click();
+  await button('撤销').first().click();
+  await button('确认撤销').click();
+  await expect(page.getByText('+5 颗 · 特别贴心')).toHaveCount(0);
   await page.reload();
-  await expect(page.getByText('今天有一份特别的闪光', { exact: true })).toBeVisible();
-  expect(getProgress(await saved(page)).balance).toBe(2);
-  expect(errors).toEqual([]);
+  await expect(page.getByText('+2 颗 · 主动整理书包')).toBeVisible();
+  await expect(button('撤销')).toHaveCount(0);
+  expect(getProgress(await saved(page)).balance).toBe(3);
+});
+
+test('导入旧表扬与每日上限后可继续追加', async ({ page }) => {
+  const data = createInitialData('小禾');
+  data.days[getToday()].bonusReason = '自己穿衣';
+  Object.assign(data.settings, { dailyStarLimit: 2 });
+  await start(page);
+  await settings(page);
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: '从备份导入' }).click();
+  const buffer = Buffer.from(JSON.stringify({ format: 'little-stars-backup', version: 1, exportedAt: new Date().toISOString(), data }));
+  await (await chooser).setFiles({ name: 'legacy.json', mimeType: 'application/json', buffer });
+  await page.getByRole('button', { name: '确认替换并导入' }).click();
+  await expect(page.getByText('+1 颗 · 自己穿衣')).toBeVisible();
+  await page.getByRole('button', { name: '额外奖励', exact: true }).click();
+  await unlock(page);
+  await page.getByRole('button', { name: '+5', exact: true }).click();
+  await page.getByRole('button', { name: '奖励 5 颗星星' }).click();
+  await expect(page.getByText('+5 颗 · 家长表扬')).toBeVisible();
+  expect(getProgress(await saved(page)).balance).toBe(6);
 });
 
 test('illness rest and single-task exemptions are reversible without extra stars', async ({ page }) => {

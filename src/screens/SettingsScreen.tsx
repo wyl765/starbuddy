@@ -6,30 +6,6 @@ import { Button, Card, Icon, IconButton, Txt, common } from '../components/ui';
 import { getCollection, getExperience } from '../collections';
 import { Collectible, CompanionArt } from '../components/CompanionArt';
 import { FamilyManager, type FamilyProps } from '../components/Family';
-import { backupTip, installSteps } from '../pwaInstall';
-
-function InstallGuide() {
-  return <Card style={{ padding: 16, gap: 12 }}>
-    <View style={common.between}>
-      <Txt size={18} weight="700">添加到手机桌面</Txt>
-      <Icon name="smartphone" color={theme.purple} />
-    </View>
-    {([
-      ['微信', 'more-horizontal', installSteps.wechat.join('，再')],
-      ['iPhone · Safari / Edge / Chrome', 'share', installSteps.ios.join('，')],
-      ['Android Chrome / 电脑浏览器', 'more-vertical', installSteps.menu.join('，')],
-    ] as const).map(([title, icon, instructions]) => <View key={title} style={[common.row, { gap: 12 }]}>
-      <View style={{ backgroundColor: theme.purpleLight, padding: 11, borderRadius: 14 }}>
-        <Icon name={icon} color={theme.purpleDark} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Txt weight="700" size={13}>{title}</Txt>
-        <Txt size={12} color={theme.muted}>{instructions}</Txt>
-      </View>
-    </View>)}
-    <Txt size={12} color={theme.purpleDark}>{backupTip}若从桌面打开时没有记录，再导入备份。</Txt>
-  </Card>;
-}
 
 export default function SettingsScreen({ family, updateFamily, data, onReplay, onTask, onDeleteTask, onRules, onExport, onImport, onPin, onLock, busy }: FamilyProps & {
   onDeleteTask: (task: Task) => void;
@@ -41,7 +17,6 @@ export default function SettingsScreen({ family, updateFamily, data, onReplay, o
   return <View style={{ gap: 16 }}>
     <View style={[common.between, { flexWrap: 'wrap' }]}><Txt size={23} weight="800">家长小天地 ☕</Txt><Button label="回到孩子模式" icon="lock" onPress={onLock} variant="secondary" /></View>
     <FamilyManager family={family} updateFamily={updateFamily} busy={busy} onPin={onPin} />
-    <InstallGuide />
     <Card>
       <View style={common.between}><View style={[common.row, { flex: 1, gap: 15 }]}><View style={{ width: 57, height: 57, borderRadius: 19, backgroundColor: theme.purpleLight, justifyContent: 'center', alignItems: 'center' }}><CompanionArt kind={getExperience(data).collection} size={55} /></View><View style={{ flex: 1 }}><Txt size={18} weight="700">{data.childName}的成长计划</Txt><Txt size={12} color={theme.muted}>从 {data.startedOn} 开始，记录每一点进步</Txt></View></View><IconButton icon="edit-2" label="修改孩子名字和规则" onPress={onRules} /></View>
     </Card>
@@ -61,7 +36,7 @@ export default function SettingsScreen({ family, updateFamily, data, onReplay, o
     <Card>
       <View style={common.between}><Txt size={18} weight="700">规则速览</Txt><Button label="调整规则" icon="sliders" onPress={onRules} variant="ghost" /></View>
       <View style={{ gap: 17, marginTop: 15 }}>{[
-        ['star', `每天最多 2 ${collection.unit}${collection.name}`, '必做任务全部完成 +1，家长认可的额外表现 +1。'],
+        ['star', '每一份努力都算数', `必做任务全部完成 +1，家长可多次奖励，每次 1–99 ${collection.unit}${collection.name}。`],
         ['heart', '身体和心情，永远更重要', '选做和请假项不计入必做。零必做不发基础奖励；整天请假暂停所有奖励，取消后恢复。'],
         ['star', '积攒努力，兑现心愿', '累计收获让伙伴升级。礼品屋兑换只扣余额，不影响已解锁的装扮。'],
         ['minus-circle', penalty.enabled ? `每连续 ${penalty.afterDays} 个未完成日，扣 ${penalty.stars} ${collection.unit}${collection.name}` : `未完成不${collection.deduct}`, penalty.enabled ? `已开启约定${collection.deduct} · 只结算已结束日期 · 不扣到负数` : `默认用鼓励帮助坚持。也可以按家庭约定开启${collection.deduct}。`],

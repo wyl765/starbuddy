@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AppData, DayRecord } from './types';
-import { addDays, createInitialData, saveTask } from './engine';
+import { addBonus, addDays, createInitialData, getProgress, removeBonus, saveTask } from './engine';
 import { MAX_BACKUP_BYTES, parseBackup, serializeBackup, validateData } from './validation';
 import { collectionThemes, defaultExperience, getCompanionName, getExperience } from './collections';
 
@@ -10,6 +10,25 @@ function localDate(value: Date): string {
 }
 
 const today = localDate(new Date());
+test('旧奖励和上限导入后只结算一次，追加、备份和撤销不丢账', () => {
+  for (const [fields, amount] of [
+    [{ bonusReason: '帮忙' }, 1], [{ praiseAwarded: true }, 1], [{ extraStar: true }, 1],
+    [{ bonusStars: 3, bonusReason: '帮忙', praiseAwarded: true }, 3],
+  ] as const) {
+    const data = createInitialData('小星', today);
+    Object.assign(data.settings, { dailyStarCap: 2 });
+    Object.assign(data.days[today], fields);
+    const old = validateData(data);
+    assert.ok(!('dailyStarCap' in old.settings));
+    const restored = validateData(parseBackup(serializeBackup(addBonus(old, today, 99, '努力'))));
+    assert.equal(getProgress(restored).balance, amount + 99);
+    assert.equal(getProgress(restored).entries.length, 2);
+    assert.equal(getProgress(removeBonus(restored, today, 'legacy')).balance, 99);
+    const day = restored.days[today];
+    day.bonuses!.push(day.bonuses![0]);
+    assert.throws(() => validateData(restored), /重复 ID/);
+  }
+});
 const yesterdayDate = new Date();
 yesterdayDate.setDate(yesterdayDate.getDate() - 1);
 const yesterday = localDate(yesterdayDate);

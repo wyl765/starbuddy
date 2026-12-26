@@ -63,6 +63,10 @@ function isObject(input: unknown): input is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null;
 }
 
+function capFields(fields: Record<string, unknown>) {
+  return ['dailyCap', 'dailyLimit', 'dailyMax', 'dailyStarCap', 'dailyStarsCap', 'dailyStarLimit', 'dailyStarsLimit', 'maxDailyStars', 'maxStarsPerDay', 'dailyMaxStars'].filter(key => Object.hasOwn(fields, key));
+}
+
 function object(input: unknown, path: string, fields?: readonly string[]): Record<string, unknown> {
   if (!isObject(input)) invalid(path, '必须是普通对象');
   if (Object.getOwnPropertySymbols(input).length !== 0) invalid(path, '包含不支持的属性');
@@ -268,7 +272,7 @@ export function validateData(input: unknown): AppData {
   const hasTour = Object.hasOwn(fields, 'tourPending');
   const source = object(fields, 'data', [
     'schemaVersion', 'childName', 'startedOn', 'tasks', 'days', 'rewards', 'redemptions', 'settings',
-    ...(hasRevision ? ['revision'] : []), ...(hasTour ? ['tourPending'] : []),
+    ...(hasRevision ? ['revision'] : []), ...(hasTour ? ['tourPending'] : []), ...capFields(fields),
   ]);
   if (source.schemaVersion !== 1) invalid('schemaVersion', '不受支持，请更新应用后重试');
   const startedOn = date(source.startedOn, 'startedOn');
@@ -298,7 +302,9 @@ export function validateData(input: unknown): AppData {
     const dayFields = object(daySource[key], path);
     const hasCelebration = Object.hasOwn(dayFields, 'celebratedDaily');
     const day = object(dayFields, path, [
-      'date', 'tasks', 'completedIds', 'excusedIds', 'restReason', 'bonusReason', 'penaltyRule', ...(hasCelebration ? ['celebratedDaily'] : []),
+      'date', 'tasks', 'completedIds', 'excusedIds', 'restReason', 'penaltyRule', ...(hasCelebration ? ['celebratedDaily'] : []),
+      ...['bonusReason', 'bonuses', 'praiseAwarded', 'bonusStars', 'extraStar', 'praiseReason', 'extraStarReason'].filter(k => Object.hasOwn(dayFields, k)),
+      ...capFields(dayFields),
     ]);
     const recordedDate = date(day.date, `${path}.date`);
     if (recordedDate !== key) invalid(path, '日期与键不一致');
@@ -327,14 +333,28 @@ export function validateData(input: unknown): AppData {
     const completed = new Set(completedIds);
     if (excusedIds.some((taskId) => completed.has(taskId))) invalid(path, '完成和请假任务不能重叠');
     const restReason = day.restReason === null ? null : text(day.restReason, `${path}.restReason`, 100, true);
-    const bonusReason = day.bonusReason === null ? null : text(day.bonusReason, `${path}.bonusReason`, 100, true);
+    const legacyReason = day.bonusReason ?? day.praiseReason ?? day.extraStarReason;
+    const reason = legacyReason == null ? null : text(legacyReason, `${path}.bonusReason`, 100, true);
+    const legacy = day.bonusStars ?? day.extraStar ?? day.praiseAwarded ?? !!reason;
+    const amount = typeof legacy === 'boolean' ? Number(legacy) : integer(legacy, `${path}.bonusStars`, 0, 99);
+    const bonuses = Object.hasOwn(day, 'bonuses') ? unique(array(day.bonuses, `${path}.bonuses`, MAX_BACKUP_BYTES).map((raw, index) => {
+      const p = `${path}.bonuses[${index}]`;
+      const item = object(raw, p, ['id', 'amount', 'reason', 'createdAt']);
+      return {
+        id: id(item.id, `${p}.id`), amount: integer(item.amount, `${p}.amount`, 1, 99),
+        reason: text(item.reason, `${p}.reason`, 100, true), createdAt: timestamp(item.createdAt, `${p}.createdAt`),
+      };
+    }), `${path}.bonuses`) : amount > 1
+      ? [{ id: 'legacy', amount, reason: reason ?? '家长表扬', createdAt: `${key}T00:00:00Z` }]
+      : undefined;
     days[key] = {
       date: recordedDate,
       tasks: snapshots,
       completedIds,
       excusedIds,
       restReason,
-      bonusReason,
+      bonusReason: bonuses || !amount ? null : reason ?? '家长表扬',
+      ...(bonuses ? { bonuses } : {}),
       penaltyRule: penalty(day.penaltyRule, `${path}.penaltyRule`),
       ...(hasCelebration ? { celebratedDaily: boolean(day.celebratedDaily, `${path}.celebratedDaily`) } : {}),
     };
@@ -383,7 +403,7 @@ export function validateData(input: unknown): AppData {
   );
   const settingsFields = object(source.settings, 'settings');
   const hasExperience = Object.hasOwn(settingsFields, 'experience');
-  const settings = object(settingsFields, 'settings', ['penalty', 'parentPinHash', 'goalRewardId', ...(hasExperience ? ['experience'] : [])]);
+  const settings = object(settingsFields, 'settings', ['penalty', 'parentPinHash', 'goalRewardId', ...capFields(settingsFields), ...(hasExperience ? ['experience'] : [])]);
   let experience: Experience | undefined;
   if (hasExperience) {
     const fields = object(settings.experience, 'settings.experience');
@@ -431,9 +451,9 @@ export function validateData(input: unknown): AppData {
 export function validateFamily(input: unknown): FamilyData {
   const fields = object(input, '家庭');
   const hasRevision = Object.hasOwn(fields, 'revision');
-  const source = object(fields, '家庭', ['schemaVersion', 'settings', 'activeChildId', 'children', ...(hasRevision ? ['revision'] : [])]);
+  const source = object(fields, '家庭', ['schemaVersion', 'settings', 'activeChildId', 'children', ...(hasRevision ? ['revision'] : []), ...capFields(fields)]);
   if (source.schemaVersion !== 2) invalid('schemaVersion', '不受支持');
-  const settings = object(source.settings, '家庭设置', ['parentPinHash', 'muted']);
+  const settings = object(source.settings, '家庭设置', ['parentPinHash', 'muted', ...capFields(object(source.settings, '家庭设置'))]);
   const children = unique(array(source.children, 'children', MAX_BACKUP_BYTES).map((entry, i) => {
     const child = object(entry, `children[${i}]`);
     const { id, settings: prefs, ...rest } = child;

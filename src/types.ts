@@ -38,6 +38,13 @@ export interface PenaltyRule {
   stars: number;
 }
 
+export interface Bonus {
+  id: string;
+  amount: number;
+  reason: string;
+  createdAt: string;
+}
+
 export interface DayRecord {
   date: LocalDate;
   tasks: DayTask[];
@@ -45,6 +52,7 @@ export interface DayRecord {
   excusedIds: string[];
   restReason: string | null;
   bonusReason: string | null;
+  bonuses?: Bonus[];
   penaltyRule: PenaltyRule;
   celebratedDaily?: boolean;
 }
@@ -118,6 +126,7 @@ export interface DaySummary {
 }
 
 export interface LedgerEntry {
+  bonus?: Bonus;
   id: string;
   date: LocalDate;
   kind: 'daily' | 'bonus' | 'penalty' | 'redemption' | 'refund';

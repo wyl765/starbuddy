@@ -57,13 +57,13 @@ appId: ${APP_ID}
     direction: UP
 - tapOn: "完成收拾书包"
 - scrollUntilVisible:
-    element: "奖励一颗额外星星"
+    element: "额外奖励"
     direction: DOWN
-- tapOn: "奖励一颗额外星星"
+- tapOn: "额外奖励"
 - tapOn: "我是家长，确认进入"
-- tapOn: "主动帮忙做家务"
+- tapOn: "主动帮做家务"
 - tapOn: "奖励 1 颗星星"
-- assertVisible: "查看或撤回额外奖励"
+- assertVisible: "额外奖励"
 - takeScreenshot: native-earned-stars
 - tapOn: "星星礼品屋"
 - tapOn: "编辑挑一张小贴纸"
@@ -107,7 +107,7 @@ appId: ${APP_ID}
     direction: DOWN
 - assertVisible: "取消完成每日阅读"
 - scrollUntilVisible:
-    element: "查看或撤回额外奖励"
+    element: "额外奖励"
     direction: DOWN
-- assertVisible: "查看或撤回额外奖励"
+- assertVisible: "额外奖励"
 - takeScreenshot: native-persisted-after-restart

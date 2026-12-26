@@ -27,26 +27,39 @@ export function ConfirmForm({ description, confirmLabel, onConfirm, onClose, dan
 }
 
 export function ReasonForm({ kind, collection, initial, onSave, onClose }: {
-  kind: 'bonus' | 'rest'; collection: CollectionTheme; initial: string | null; onSave: (reason: string | null) => Promise<void>; onClose: () => void;
+  kind: 'bonus' | 'rest'; collection: CollectionTheme; initial: string | null; onSave: (reason: string | null, amount: number) => Promise<void>; onClose: () => void;
 }) {
   const collectible = collections[collection];
   const [reason, setReason] = useState(initial ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const rest = kind === 'rest';
-  const choices = rest ? ['生病了，好好休息', '家庭出行', '今天需要休息', '学校活动'] : ['主动帮忙做家务', '今天格外认真', '主动帮助别人', '勇敢尝试新事物'];
+  const [quantity, setQuantity] = useState('1');
+  const amount = Number(quantity);
+  const valid = /^[1-9]\d?$/.test(quantity);
+  const choices = rest ? ['生病了，好好休息', '家庭出行', '今天需要休息', '学校活动'] : ['主动帮做家务', '专注认真', '特别贴心', '进步很大'];
   const submit = async (value: string | null) => {
     if (busy) return;
-    if (value !== null && !value.trim()) { setError('写下一句原因，让这一天有迹可循。'); return; }
+    if (rest && value !== null && !value.trim()) { setError('写下一句原因，让这一天有迹可循。'); return; }
     setBusy(true); setError('');
-    try { await onSave(value === null ? null : value.trim()); onClose(); } catch (e) { setError(e instanceof Error ? e.message : '保存失败，请重试。'); } finally { setBusy(false); }
+    try { await onSave(value === null ? null : value.trim(), amount); onClose(); } catch (e) { setError(e instanceof Error ? e.message : '保存失败，请重试。'); } finally { setBusy(false); }
   };
   return <View style={common.stack}>
-    <View style={[common.hint, { backgroundColor: rest ? theme.greenLight : collectible.bg }]}><Txt size={13} color={rest ? '#608573' : collectible.color}>{rest ? `整天请假不会奖励或${collectible.deduct}，也会中断连续未完成计数。之前的打卡会保留，取消请假可恢复。` : `认真、善良、勇敢，都值得一${collectible.unit}特别的${collectible.name}。每天只能奖励一次，和完成奖励合计最多 2 ${collectible.unit}。`}</Txt></View>
+    {rest ? <View style={[common.hint, { backgroundColor: theme.greenLight }]}><Txt size={13} color="#608573">整天请假不会奖励或{collectible.deduct}，也会中断连续未完成计数。之前的打卡会保留，取消请假可恢复。</Txt></View> :
+      <View style={{ backgroundColor: collectible.bg, padding: 16, borderRadius: 18, gap: 12 }}>
+        <Txt weight="700" color={collectible.color}>{collectible.symbol} 这次奖励多少{collectible.name}？</Txt>
+        <View style={common.between}>{[1, 2, 3, 5].map(n => <Chip key={n} label={`+${n}`} selected={quantity === String(n)} onPress={() => setQuantity(String(n))} />)}</View>
+        <View style={[common.row, { gap: 10, alignItems: 'flex-end' }]}>
+          <Button label="−" variant="secondary" disabled={!valid || amount <= 1} onPress={() => setQuantity(String(amount - 1))} />
+          <View style={{ flex: 1 }}><Field label={`数量（1–99 ${collectible.unit}）`} keyboardType="number-pad" value={quantity} onChangeText={setQuantity} /></View>
+          <Button label="＋" variant="secondary" disabled={!valid || amount >= 99} onPress={() => setQuantity(String(amount + 1))} />
+        </View>
+        {!valid && <Txt size={12} color={theme.red}>请输入 1–99 的整数</Txt>}
+      </View>}
     <View style={common.wrap}>{choices.map((choice) => <Chip key={choice} label={choice} selected={reason === choice} onPress={() => setReason(choice)} />)}</View>
-    <Field label={rest ? '休息原因' : '记录今天的闪光时刻'} value={reason} onChangeText={setReason} placeholder="也可以写下自己的原因…" maxLength={100} />
+    <Field label={rest ? '休息原因' : '记录今天的闪光时刻'} value={reason} onChangeText={setReason} placeholder={rest ? '也可以写下自己的原因…' : '写下原因，留空则记为「家长表扬」'} maxLength={100} />
     {!!error && <View style={common.error}><Txt color={theme.red} size={13}>{error}</Txt></View>}
-    <View style={[common.between, { flexWrap: 'wrap' }]}>{initial ? <Button label={rest ? '取消请假' : `撤回额外${collectible.name}`} variant="danger" disabled={busy} onPress={() => void submit(null)} /> : <View />}<Button label={busy ? '正在保存…' : rest ? '确认休息' : initial ? '保存记录' : `奖励 1 ${collectible.unit}${collectible.name}`} disabled={busy} onPress={() => void submit(reason)} /></View>
+    <View style={[common.between, { flexWrap: 'wrap' }]}>{rest && initial ? <Button label="取消请假" variant="danger" disabled={busy} onPress={() => void submit(null)} /> : <View />}<Button label={busy ? '正在保存…' : rest ? '确认休息' : valid ? `奖励 ${amount} ${collectible.unit}${collectible.name}` : '确认奖励'} disabled={busy || !valid} onPress={() => void submit(reason)} /></View>
   </View>;
 }
 

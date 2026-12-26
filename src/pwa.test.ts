@@ -4,6 +4,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 
+test('安装引导仅由首页提供，设置页不再加载安装说明', () => {
+  const settings = readFileSync(resolve('src/screens/SettingsScreen.tsx'), 'utf8');
+  assert.doesNotMatch(settings, /添加到手机桌面|pwaInstall|InstallGuide|每日星数上限|每天最多/);
+  assert.match(readFileSync(resolve('src/components/InstallButton.tsx'), 'utf8'), /accessibilityLabel="装到桌面"/);
+});
+
 test('Expo 导出后生成适用于 GitHub Pages 子路径的安装页和图标，重复执行不重复注入', t => {
   const cwd = mkdtempSync(resolve('.pwa-fixture-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));

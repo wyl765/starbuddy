@@ -1,8 +1,8 @@
 import React from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { addDays, getProgress, getToday, summarizeDay } from '../engine';
+import { addDays, dayBonuses, getProgress, getToday, summarizeDay } from '../engine';
 import { rewardMeta, taskMeta, theme } from '../theme';
-import type { AppData, DayTask } from '../types';
+import type { AppData, Bonus, DayTask } from '../types';
 import { FocusTimer } from '../components/FocusTimer';
 import { timerTarget } from '../countdown';
 import { Button, Card, Icon, IconButton, Txt, common } from '../components/ui';
@@ -19,6 +19,7 @@ interface Props {
   onDate: (date: string) => void;
   onToggle: (id: string) => void;
   onExcuse: (id: string) => void;
+  onUndoBonus: (date: string, bonus: Bonus) => void;
   onBonus: () => void;
   onRest: () => void;
   onRewards: () => void;
@@ -31,7 +32,7 @@ interface Props {
   onCustomize: () => void;
 }
 
-export default function TodayScreen({ onMute, guide, data, date, onDate, onToggle, onExcuse, onBonus, onRest, onRewards, onManage, onHistory, parent, saving, reducedMotion, feedback, onCustomize }: Props) {
+export default function TodayScreen({ onMute, guide, data, date, onDate, onToggle, onExcuse, onUndoBonus, onBonus, onRest, onRewards, onManage, onHistory, parent, saving, reducedMotion, feedback, onCustomize }: Props) {
   const { width } = useWindowDimensions();
   const compact = width < 760;
   const smallPhone = width < 380;
@@ -127,17 +128,21 @@ export default function TodayScreen({ onMute, guide, data, date, onDate, onToggl
               return <Pressable key={d} disabled={disabled} onPress={() => onDate(d)} accessibilityRole="button" accessibilityLabel={`${d}${active ? ' 已选择' : ''}`} style={[styles.day, active && styles.dayActive, { opacity: disabled ? 0.3 : 1 }]}>
                 <Txt size={11} color={active ? '#EAE5FC' : theme.muted}>{['一', '二', '三', '四', '五', '六', '日'][index]}</Txt>
                 <Txt weight="700" size={19} color={active ? 'white' : theme.ink}>{Number(d.slice(8))}</Txt>
-                <Txt size={12} color={active ? '#FBE2A0' : s?.earned ? collection.color : theme.subtle}>{s?.earned ? collection.symbol.repeat(s.earned) : s?.status === 'rest' ? '☁' : d === today ? '今天' : '·'}</Txt>
+                <Txt size={12} color={active ? '#FBE2A0' : s?.earned ? collection.color : theme.subtle}>{s?.earned ? `+${s.earned}` : s?.status === 'rest' ? '☁' : d === today ? '今天' : '·'}</Txt>
               </Pressable>;
             })}
           </View>
         </Card>
 
-        {!day.restReason && <Pressable onPress={onBonus} accessibilityRole="button" accessibilityLabel={day.bonusReason ? '查看或撤回额外奖励' : `奖励一${collection.unit}额外${collection.name}`} style={({ pressed }) => [styles.bonus, { opacity: pressed ? 0.7 : 1, backgroundColor: collection.bg, borderColor: collection.line }]}>
+        {!day.restReason && <Pressable onPress={onBonus} accessibilityRole="button" accessibilityLabel="额外奖励" style={({ pressed }) => [styles.bonus, { opacity: pressed ? 0.7 : 1, backgroundColor: collection.bg, borderColor: collection.line }]}>
           <View style={styles.bonusIcon}><Txt size={23}>✨</Txt></View>
-          <View style={{ flex: 1, gap: 4 }}><Txt size={14} weight="700" color={collection.color}>{day.bonusReason ? '今天有一份特别的闪光' : '今天还有什么闪光时刻？'}</Txt><Txt size={12} color={collection.color}>{day.bonusReason ?? `主动帮忙、特别认真……让家长再奖励一${collection.unit}${collection.name}。`}</Txt></View>
-          <View style={[styles.bonusBadge, { backgroundColor: 'white' }]}><Txt color={collection.color} size={12} weight="700">+1 {collection.symbol}</Txt></View>
+          <View style={{ flex: 1, gap: 4 }}><Txt size={14} weight="700" color={collection.color}>额外奖励</Txt><Txt size={12} color={collection.color}>记下闪光时刻，每一笔都算数</Txt></View>
+          <View style={[styles.bonusBadge, { backgroundColor: 'white' }]}><Txt color={collection.color} size={12} weight="700">＋ {collection.symbol}</Txt></View>
         </Pressable>}
+        {!day.restReason && dayBonuses(day).slice().reverse().map(b => <View key={b.id} style={[common.between, { gap: 10, paddingHorizontal: 12 }]}>
+          <Txt size={14} weight="600" color={collection.color} style={{ flex: 1 }}>+{b.amount} {collection.unit} · {b.reason}</Txt>
+          {parent && <Button label="撤销" variant="ghost" disabled={saving} onPress={() => onUndoBonus(date, b)} />}
+        </View>)}
         <View style={[common.between, { paddingHorizontal: 5, flexWrap: 'wrap' }]}>
           <View style={[common.row, { gap: 6 }]}><Icon name="heart" size={13} color={theme.subtle} /><Txt size={11} color={theme.muted}>状态不好也没关系，照顾自己同样重要。</Txt></View>
           <Pressable onPress={onRest} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}><Txt size={12} color={theme.purple}>{day.restReason ? '管理休息日' : '请个假，休息一下'} →</Txt></Pressable>
@@ -153,7 +158,7 @@ export default function TodayScreen({ onMute, guide, data, date, onDate, onToggl
             <Txt size={11} color={collection.color}>{progress.balance === 0 ? `空空的${collection.container}，等着第一份努力。` : progress.balance > 12 ? `画面展示 12 ${collection.unit}，还珍藏着 ${progress.balance - 12} ${collection.unit}。` : '每一份收获，都藏着一个努力的你。'}</Txt>
           </View>
           <View style={[common.divider, { backgroundColor: collection.line }]} />
-          <View style={common.between}><Txt size={12} color={collection.color}>{isToday ? '今日收获' : '当日收获'}</Txt><View style={[common.row, { gap: 6 }]}>{[0, 1].map((n) => <View key={n} style={{ opacity: n < summary.earned ? 1 : 0.2 }}><Collectible kind={experience.collection} size={24} /></View>)}<Txt size={11} color={collection.color} style={{ marginLeft: 4 }}>{summary.earned} / 2</Txt></View></View>
+          <View style={common.between}><Txt size={12} color={collection.color}>{isToday ? '今日收获' : '当日收获'}</Txt><View style={[common.row, { gap: 6 }]}><Collectible kind={experience.collection} size={24} /><Txt weight="700" color={collection.color}>+{summary.earned} {collection.unit}</Txt></View></View>
           <Button label="去礼品屋看看" icon="gift" onPress={onRewards} variant="ghost" style={{ backgroundColor: '#FFFFFFB3', marginTop: 16 }} />
         </Card>
 

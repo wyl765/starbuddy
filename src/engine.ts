@@ -68,6 +68,12 @@ export function reconcile(data: AppData, today = getToday()): AppData {
   }
   return days === data.days ? data : { ...data, days };
 }
+export function dayBonuses(day: DayRecord) {
+  if (day.bonuses) return day.bonuses;
+  return day.bonusReason?.trim()
+    ? [{ id: 'legacy', amount: 1, reason: day.bonusReason, createdAt: `${day.date}T00:00:00Z` }]
+    : [];
+}
 export function summarizeDay(day: DayRecord, today = getToday()): DaySummary {
   const active = day.tasks.filter(t => !day.restReason && !day.excusedIds.includes(t.id));
   const required = active.filter(t => t.required);
@@ -78,7 +84,7 @@ export function summarizeDay(day: DayRecord, today = getToday()): DaySummary {
   const allComplete = required.length > 0 && completedCount === required.length;
   const exempt = !required.length && excusedCount > 0;
   const baseStars = allComplete ? 1 : 0;
-  const bonusStars = !day.restReason && day.bonusReason?.trim() ? 1 : 0;
+  const bonusStars = day.restReason ? 0 : dayBonuses(day).reduce((sum, item) => sum + item.amount, 0);
   return {
     optionalCount: optional.length, optionalDone: optional.filter(completed).length,
     requiredCount: required.length, completedCount, excusedCount, allComplete, baseStars, bonusStars, earned: baseStars + bonusStars,
@@ -97,7 +103,12 @@ export function getProgress(input: AppData, today = getToday()): Progress {
     const day = data.days[date];
     const summary = summarizeDay(day, today);
     if (summary.baseStars) { add({ id: `daily:${date}`, date, kind: 'daily', title: '完成全部必做任务', amount: 1 }); totalEarned++; completedDays++; }
-    if (summary.bonusStars) { add({ id: `bonus:${date}`, date, kind: 'bonus', title: day.bonusReason!, amount: 1 }); totalEarned++; }
+    if (summary.bonusStars) {
+      for (const bonus of dayBonuses(day)) {
+        add({ id: `bonus:${date}:${bonus.id}`, date, kind: 'bonus', title: bonus.reason, amount: bonus.amount, bonus });
+      }
+      totalEarned += summary.bonusStars;
+    }
     if (summary.status === 'complete') streak++;
     else if (summary.status === 'missed') streak = 0;
     const rule = JSON.stringify(day.penaltyRule);
@@ -164,11 +175,21 @@ export function setRestDay(data: AppData, date: string, reason: string | null, t
   const value = reasonText(reason);
   return changeDay(data, date, (day) => ({ ...day, restReason: value }), today);
 }
-export function setBonus(data: AppData, date: string, reason: string | null, today = getToday()): AppData {
-  const value = reasonText(reason);
+export function addBonus(data: AppData, date: string, amount: number, reason: string, today = getToday()): AppData {
+  if (!Number.isInteger(amount) || amount < 1 || amount > 99) throw new Error('奖励数量须为 1–99 的整数。');
+  const value = reasonText(reason.trim() || '家长表扬')!;
   return changeDay(data, date, (day) => {
-    if (day.restReason && value) throw new Error(`休息日不奖励${getCollection(data).name}，请先取消整天请假。`);
-    return { ...day, bonusReason: value };
+    if (day.restReason) throw new Error(`休息日不奖励${getCollection(data).name}，请先取消整天请假。`);
+    const bonus = { id: createId(), amount, reason: value, createdAt: new Date().toISOString() };
+    return { ...day, bonusReason: null, bonuses: [...dayBonuses(day), bonus] };
+  }, today);
+}
+export function removeBonus(data: AppData, date: string, id: string, today = getToday()): AppData {
+  return changeDay(data, date, (day) => {
+    const items = dayBonuses(day);
+    const bonuses = items.filter(item => item.id !== id);
+    if (items.length === bonuses.length) throw new Error('没有找到这笔奖励。');
+    return { ...day, bonusReason: null, bonuses };
   }, today);
 }
 export function deleteTask(input: AppData, taskId: string, today = getToday()): AppData {

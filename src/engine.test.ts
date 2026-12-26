@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, createInitialData, deleteTask, getProgress, getToday, reconcile, redeemReward, refundRedemption, saveReward, saveTask, setBonus, setRestDay, setTaskExcused, summarizeDay, toggleTask } from './engine';
+import { addDays, createInitialData, deleteTask, getProgress, getToday, reconcile, redeemReward, refundRedemption, saveReward, saveTask, addBonus, removeBonus, setRestDay, setTaskExcused, summarizeDay, toggleTask } from './engine';
 import { timerTarget } from './countdown';
 import type { AppData } from './types';
 import { taskCompletion } from './completion';
@@ -34,7 +34,7 @@ test('删除归档任务不改变当天计划，不能重复删除', () => {
 });
 test('删除至零任务保留历史快照、奖励、兑换和连续记录，次日不再安排', () => {
   const tomorrow = addDays(date, 1);
-  const earned = setBonus(complete(createInitialData('小星', date)), date, '认真', date);
+  const earned = addBonus(complete(createInitialData('小星', date)), date, 1, '认真', date);
   const spent = redeemReward(saveReward(earned, { ...earned.rewards[0], cost: 1 }), 'blind-box', date);
   const before = structuredClone(spent.days[date]);
   const ledger = getProgress(spent, tomorrow);
@@ -130,19 +130,24 @@ test('initial data requires a nickname and trims surrounding whitespace', () => 
   assert.throws(() => createInitialData(' \n ', date), /请填写/);
   assert.throws(() => createInitialData('星'.repeat(21), date), /最多 20/);
 });
-test('all required earns exactly one; repeated bonus and reconcile never exceeds two', () => {
+test('必做与同日多笔奖励逐笔累加，撤销只影响指定记录', () => {
   let data = complete(createInitialData('小星', date));
-  data = setBonus(data, date, '主动帮忙', date);
-  data = setBonus(data, date, '认真练习', date);
+  data = addBonus(data, date, 99, '主动帮忙', date);
+  data = addBonus(data, date, 5, '认真练习', date);
   data = reconcile(reconcile(data, date), date);
-  assert.equal(getProgress(data, date).balance, 2);
-  assert.equal(summarizeDay(data.days[date], date).earned, 2);
-  assert.equal(getProgress(toggleTask(data, date, 'reading', date), date).balance, 1);
+  assert.equal(getProgress(data, date).balance, 105);
+  assert.equal(summarizeDay(data.days[date], date).earned, 105);
+  assert.equal(getProgress(toggleTask(data, date, 'reading', date), date).balance, 104);
+  const id = data.days[date].bonuses![0].id;
+  data = removeBonus(data, date, id, date);
+  assert.equal(getProgress(data, date).balance, 6);
+  assert.deepEqual(getProgress(data, date).entries.map(e => [e.amount, e.title]), [[1, '完成全部必做任务'], [5, '认真练习']]);
+  assert.throws(() => removeBonus(data, date, id, date));
 });
-test('bonus can recognize effort independently, cannot be empty', () => {
-  const data = setBonus(createInitialData('小星', date), date, '努力尝试', date);
-  assert.equal(getProgress(data, date).balance, 1);
-  assert.throws(() => setBonus(data, date, '   ', date));
+test('奖励可独立发放，空原因使用默认值，拒绝非法数量', () => {
+  const data = addBonus(createInitialData('小星', date), date, 1, '  ', date);
+  assert.equal(getProgress(data, date).entries[0].title, '家长表扬');
+  for (const n of [0, -1, 1.5, 100, NaN]) assert.throws(() => addBonus(data, date, n, '', date));
 });
 test('optional tasks and partial exemptions do not block base; all excused never earns', () => {
   let data = createInitialData('小星', date);
@@ -155,14 +160,14 @@ test('optional tasks and partial exemptions do not block base; all excused never
   assert.equal(summarizeDay(data.days[date], date).status, 'rest');
 });
 test('rest suspends the bonus and restores the exact ledger on return', () => {
-  let data = setBonus(complete(createInitialData('小星', date)), date, '帮忙', date);
+  let data = addBonus(complete(createInitialData('小星', date)), date, 1, '帮忙', date);
   const before = getProgress(data, date);
   data = setRestDay(data, date, '生病', date);
-  assert.equal(data.days[date].bonusReason, '帮忙');
+  assert.equal(data.days[date].bonuses?.[0].reason, '帮忙');
   assert.equal(getProgress(data, date).balance, 0);
   assert.equal(data.days[date].completedIds.length, 4);
   assert.throws(() => toggleTask(data, date, 'reading', date));
-  assert.throws(() => setBonus(data, date, '帮忙', date));
+  assert.throws(() => addBonus(data, date, 1, '帮忙', date));
   data = setRestDay(data, date, null, date);
   assert.deepEqual(getProgress(data, date), before);
 });
@@ -191,7 +196,7 @@ test('clock rollback allows ledger reads but not reconciliation or edits', () =>
 function penaltyData() {
   let data = createInitialData('小星', date);
   data = { ...data, settings: { ...data.settings, penalty: { enabled: true, afterDays: 2, stars: 1 } } };
-  return setBonus(complete(data), date, '帮忙', date);
+  return addBonus(complete(data), date, 1, '帮忙', date);
 }
 test('every second consecutive missed past day deducts once; today never penalized', () => {
   let data = reconcile(penaltyData(), '2026-10-22');

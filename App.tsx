@@ -4,13 +4,13 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { exportBackup, pickBackup } from './src/backup';
 import { readRecoveryBackup } from './src/storage';
-import { deleteTask, getProgress, getToday, hasFutureRecords, redeemReward, refundRedemption, saveReward, saveTask, setBonus, setRestDay, setTaskExcused, toggleTask } from './src/engine';
+import { deleteTask, getProgress, getToday, hasFutureRecords, redeemReward, refundRedemption, saveReward, saveTask, addBonus, dayBonuses, removeBonus, setRestDay, setTaskExcused, toggleTask } from './src/engine';
 import { theme } from './src/theme';
 import { useAppData } from './src/useAppData';
 import { collections, defaultExperience, getCollection, getExperience } from './src/collections';
 import { taskCompletion, type CompletionFeedback } from './src/completion';
 import { useReducedMotion } from './src/useReducedMotion';
-import type { AppData, Redemption, Reward, StoredData, Task } from './src/types';
+import type { AppData, Bonus, Redemption, Reward, StoredData, Task } from './src/types';
 import { childData, migrate } from './src/migration';
 import { ChildSwitcher } from './src/components/Family';
 import { useInstallButton } from './src/components/InstallButton';
@@ -148,6 +148,14 @@ function StarApp() {
     catch (e) { showNotice(e instanceof Error ? e.message : '无法读取安全副本。', true); }
   };
   const redeem = (reward: Reward) => guard(() => setDialog({ kind: 'confirm', title: '让小心愿成真', description: `用 ${reward.cost} ${collection.unit}${collection.name}兑换「${reward.title}」。\n\n确认后会扣除${collection.name}，请家长兑现礼物。误操作可在礼品屋的兑换记录中撤销。`, label: `确认兑换 · ${reward.cost} ${collection.symbol}`, action: async () => { await store.commit((d) => redeemReward(d, reward.id)); showNotice('心愿实现啦！记得和家长一起兑现礼物。'); } }));
+  const undoBonus = (date: string, bonus: Bonus) => guard(() => setDialog({
+    kind: 'confirm', title: '撤销这笔奖励？', label: '确认撤销', danger: true,
+    description: `${date} · ${bonus.reason}，撤销后将扣回 ${bonus.amount} ${collection.unit}${collection.name}。`,
+    action: async () => {
+      await store.commit(d => removeBonus(d, date, bonus.id));
+      showNotice('已撤销这笔奖励。');
+    },
+  }));
   const refund = (entry: Redemption) => guard(() => setDialog({ kind: 'confirm', title: '撤销这次兑换', description: `撤销「${entry.title}」的兑换，并退还 ${entry.cost} ${collection.unit}${collection.name}。原始记录会保留。`, label: '确认撤销并退还', action: async () => { await store.commit((d) => refundRedemption(d, entry.id)); showNotice(`${collection.name}已经退回。`); } }));
   const editTask = (task: Task | null) => guard(() => setDialog({ kind: 'task', task }));
   const confirmDeleteTask = (task: Task) => guard(() => setDialog({
@@ -204,9 +212,9 @@ function StarApp() {
     if (dialog.kind === 'pin') return <Sheet title="设置家长密码" onClose={close}><PinForm onSave={async (hash) => { await store.commit((d) => ({ ...d, settings: { ...d.settings, parentPinHash: hash } })); showNotice('家长密码已保存，请妥善记住。'); }} onClose={close} /></Sheet>;
     if (dialog.kind === 'bonus' || dialog.kind === 'rest') {
       const day = data.days[dialog.date];
-      return <Sheet title={dialog.kind === 'bonus' ? '记录一个闪光时刻 ✨' : '给成长放个小假 ☁️'} subtitle={dialog.date} onClose={close}><ReasonForm kind={dialog.kind} collection={experience.collection} initial={dialog.kind === 'bonus' ? day.bonusReason : day.restReason} onSave={async (reason) => {
-        await store.commit((d) => dialog.kind === 'bonus' ? setBonus(d, dialog.date, reason) : setRestDay(d, dialog.date, reason));
-        if (dialog.kind === 'bonus' && reason && !day.bonusReason) sound.play('victory');
+      return <Sheet title={dialog.kind === 'bonus' ? '记录一个闪光时刻 ✨' : '给成长放个小假 ☁️'} subtitle={dialog.date} onClose={close}><ReasonForm kind={dialog.kind} collection={experience.collection} initial={dialog.kind === 'bonus' ? null : day.restReason} onSave={async (reason, amount) => {
+        await store.commit((d) => dialog.kind === 'bonus' ? addBonus(d, dialog.date, amount, reason ?? '') : setRestDay(d, dialog.date, reason));
+        if (dialog.kind === 'bonus') sound.play('victory');
         showNotice('这一天的记录已更新。');
       }} onClose={close} /></Sheet>;
     }
@@ -239,7 +247,7 @@ function StarApp() {
         </View>
         {day?.tasks.map(t => <Txt key={t.id}>{day.excusedIds.includes(t.id) ? '请假' : day.completedIds.includes(t.id) ? '已完成' : '未完成'} · {t.title}</Txt>)}
         {day?.restReason && <Txt>整天请假：{day.restReason}</Txt>}
-        {day?.bonusReason && <Txt>家长表扬：{day.bonusReason}</Txt>}
+        {day && dayBonuses(day).map(b => <Txt key={b.id}>家长表扬：+{b.amount} {collection.unit} · {b.reason}</Txt>)}
         {!!store.error && <Txt color={theme.red}>{store.error}</Txt>}
       </Card>
     </ScrollView>{noticeView}{dialog?.kind === 'gate' && dialogView()}</SafeAreaView>;
@@ -256,7 +264,7 @@ function StarApp() {
       {tourStep + 1} / 3　{[
         `和孩子一起点一下试试！全部必做打完，就能获得今天的 1 ${collection.unit}${collection.name}。`,
         `攒够${collection.name}，来${collection.shortName}礼品屋兑换刚才约好的心愿。`,
-        '家长设置里可以改任务、请假、给额外表扬。建议顺手设 4 位 PIN，防止孩子误点。',
+        '家长设置里可以改任务，今日计划里可以请假、多次奖励。建议顺手设 4 位 PIN，防止孩子误点。',
       ][tourStep]}
     </Txt>
     <View style={common.between}>
@@ -299,9 +307,9 @@ function StarApp() {
               void store.updateFamily(f => ({ ...f, settings: { ...f.settings, muted } }))
                 .then(() => { if (!muted) sound.play('chirp'); }).catch(e => showNotice(e.message, true));
             }} guide={tourStep === 0 && guide} data={data} date={selectedDate} parent={parent} saving={store.saving} reducedMotion={reducedMotion} feedback={feedback?.date === selectedDate ? feedback : null} onCustomize={() => { cancelFeedback(); setDialog({ kind: 'experience' }); }} onDate={(next) => { cancelFeedback(); setDate(next); }} onToggle={(id) => completeTask(id, selectedDate)}
-              onExcuse={(id) => guard(() => { cancelFeedback(); act((d) => setTaskExcused(d, selectedDate, id, !d.days[selectedDate].excusedIds.includes(id)), '单项请假已更新。'); })} onBonus={() => { cancelFeedback(); guard(() => setDialog({ kind: 'bonus', date: selectedDate })); }} onRest={() => { cancelFeedback(); guard(() => setDialog({ kind: 'rest', date: selectedDate })); }} onRewards={() => navigate('rewards')} onManage={() => navigate('settings')} onHistory={() => navigate('history')} />}
+              onExcuse={(id) => guard(() => { cancelFeedback(); act((d) => setTaskExcused(d, selectedDate, id, !d.days[selectedDate].excusedIds.includes(id)), '单项请假已更新。'); })} onUndoBonus={undoBonus} onBonus={() => { cancelFeedback(); guard(() => setDialog({ kind: 'bonus', date: selectedDate })); }} onRest={() => { cancelFeedback(); guard(() => setDialog({ kind: 'rest', date: selectedDate })); }} onRewards={() => navigate('rewards')} onManage={() => navigate('settings')} onHistory={() => navigate('history')} />}
             {tab === 'rewards' && <RewardsScreen data={data} parent={parent} onEdit={editReward} onRedeem={redeem} onGoal={(id) => act((d) => ({ ...d, settings: { ...d.settings, goalRewardId: id } }), '小心愿已经设好了，一起加油！')} onRefund={refund} />}
-            {tab === 'history' && <HistoryScreen data={data} onSelectDate={(d) => { setDate(d); navigate('today'); }} />}
+            {tab === 'history' && <HistoryScreen data={data} onUndoBonus={parent ? undoBonus : undefined} onSelectDate={(d) => { setDate(d); navigate('today'); }} />}
             {tab === 'settings' && parent && <SettingsScreen family={family} updateFamily={store.updateFamily} data={data} onReplay={() => {
               lock(); setDate(getToday()); setTourStep(0); setReplaying(true); navigate('today');
             }} onTask={editTask} onDeleteTask={confirmDeleteTask} onRules={() => setDialog({ kind: 'rules' })} onExport={() => void exportFile()} onImport={() => void importFile()} onPin={() => setDialog({ kind: 'pin' })} onLock={lock} busy={transferBusy || store.saving} />}

@@ -4,13 +4,13 @@ import { getProgress, getToday, summarizeDay } from '../engine';
 import { getCollection, getExperience } from '../collections';
 import { Collectible } from '../components/CompanionArt';
 import { theme } from '../theme';
-import type { AppData, LedgerEntry } from '../types';
-import { Card, Chip, EmptyState, Icon, IconButton, Txt, common } from '../components/ui';
+import type { AppData, Bonus, LedgerEntry } from '../types';
+import { Button, Card, Chip, EmptyState, Icon, IconButton, Txt, common } from '../components/ui';
 
 const kindNames: Record<LedgerEntry['kind'], string> = { daily: '坚持奖励', bonus: '闪光奖励', penalty: '约定扣除', redemption: '心愿兑换', refund: '兑换退回' };
 const kindIcons: Record<LedgerEntry['kind'], 'star' | 'sun' | 'minus-circle' | 'gift' | 'rotate-ccw'> = { daily: 'star', bonus: 'sun', penalty: 'minus-circle', redemption: 'gift', refund: 'rotate-ccw' };
 
-export default function HistoryScreen({ data, onSelectDate }: { data: AppData; onSelectDate: (date: string) => void }) {
+export default function HistoryScreen({ data, onSelectDate, onUndoBonus }: { data: AppData; onUndoBonus?: (date: string, bonus: Bonus) => void; onSelectDate: (date: string) => void }) {
   const today = getToday();
   const [month, setMonth] = useState(today.slice(0, 7));
   const [filter, setFilter] = useState<'all' | 'earned' | 'spent'>('all');
@@ -44,14 +44,14 @@ export default function HistoryScreen({ data, onSelectDate }: { data: AppData; o
         const summary = day ? summarizeDay(day, today) : null;
         const disabled = !date || date < data.startedOn || date > today;
         return <View key={date ?? `blank-${i}`} style={{ width: `${100 / 7}%`, padding: 3 }}><Pressable disabled={disabled} onPress={() => date && onSelectDate(date)} accessibilityRole="button" accessibilityLabel={date ? `${date} ${summary?.earned ?? 0}${collection.unit}${collection.name}${summary?.status === 'rest' ? ' 休息日' : ''}` : undefined} style={{ height: width < 650 ? 65 : 84, alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 13, borderWidth: date === today ? 1 : 0, borderColor: '#BEB0E9', backgroundColor: summary?.earned ? collection.bg : summary?.status === 'rest' ? '#F0F6F3' : '#FAFAFC', opacity: disabled ? 0.3 : 1 }}>
-          {date && <><Txt size={14} weight={date === today ? '700' : '400'} color={date === today ? theme.purple : theme.ink}>{Number(date.slice(8))}</Txt><Txt size={12} color={summary?.earned ? collection.color : theme.subtle}>{summary?.earned ? collection.symbol.repeat(summary.earned) : summary?.status === 'rest' ? '☁' : summary?.status === 'missed' ? '·' : date === today ? '今天' : '—'}</Txt></>}
+          {date && <><Txt size={14} weight={date === today ? '700' : '400'} color={date === today ? theme.purple : theme.ink}>{Number(date.slice(8))}</Txt><Txt size={12} color={summary?.earned ? collection.color : theme.subtle}>{summary?.earned ? `+${summary.earned}` : summary?.status === 'rest' ? '☁' : summary?.status === 'missed' ? '·' : date === today ? '今天' : '—'}</Txt></>}
         </Pressable></View>;
       })}</View>
       <View style={[common.wrap, { marginTop: 20, justifyContent: 'center', gap: 18 }]}><Txt size={11} color={theme.muted}>{collection.symbol} 收获{collection.name}</Txt><Txt size={11} color={theme.muted}>☁ 请假休息</Txt><Txt size={11} color={theme.muted}>· 未完成</Txt><Txt size={11} color={theme.purple}>点击日期可补打卡</Txt></View>
     </Card>
     <Card>
       <View style={[common.between, { flexWrap: 'wrap', marginBottom: 15 }]}><Txt size={18} weight="700">{collection.name}小账本</Txt><View style={common.wrap}><Chip label="全部" selected={filter === 'all'} onPress={() => setFilter('all')} /><Chip label="获得" selected={filter === 'earned'} onPress={() => setFilter('earned')} /><Chip label="使用" selected={filter === 'spent'} onPress={() => setFilter('spent')} /></View></View>
-      {entries.length === 0 ? <EmptyState emoji="📝" title="这个月还没有这类记录" description={`完成任务、获得特别奖励或兑换礼物后，这里会自动记录每一${collection.unit}${collection.name}的来去。`} /> : entries.map((entry) => <View key={entry.id} style={[common.between, { paddingVertical: 16, borderBottomWidth: 1, borderColor: theme.line }]}><View style={[common.row, { gap: 13, flex: 1 }]}><View style={{ width: 42, height: 42, borderRadius: 13, backgroundColor: entry.amount > 0 ? collection.bg : theme.purpleLight, alignItems: 'center', justifyContent: 'center' }}>{entry.kind === 'daily' ? <Collectible kind={getExperience(data).collection} size={24} /> : <Icon name={kindIcons[entry.kind]} size={18} color={entry.amount > 0 ? collection.color : theme.purple} />}</View><View style={{ flex: 1 }}><Txt size={13} weight="600">{entry.title}</Txt><Txt size={11} color={theme.muted} style={{ marginTop: 3 }}>{entry.date} · {entry.kind === 'penalty' ? `约定${collection.deduct}` : kindNames[entry.kind]}</Txt></View></View><Txt size={16} weight="700" color={entry.amount > 0 ? collection.color : theme.purple}>{entry.amount > 0 ? '+' : ''}{entry.amount} {collection.symbol}</Txt></View>)}
+      {entries.length === 0 ? <EmptyState emoji="📝" title="这个月还没有这类记录" description={`完成任务、获得特别奖励或兑换礼物后，这里会自动记录每一${collection.unit}${collection.name}的来去。`} /> : entries.map((entry) => <View key={entry.id} style={[common.between, { paddingVertical: 16, borderBottomWidth: 1, borderColor: theme.line }]}><View style={[common.row, { gap: 13, flex: 1 }]}><View style={{ width: 42, height: 42, borderRadius: 13, backgroundColor: entry.amount > 0 ? collection.bg : theme.purpleLight, alignItems: 'center', justifyContent: 'center' }}>{entry.kind === 'daily' ? <Collectible kind={getExperience(data).collection} size={24} /> : <Icon name={kindIcons[entry.kind]} size={18} color={entry.amount > 0 ? collection.color : theme.purple} />}</View><View style={{ flex: 1 }}><Txt size={13} weight="600">{entry.title}</Txt><Txt size={11} color={theme.muted} style={{ marginTop: 3 }}>{entry.date} · {entry.kind === 'penalty' ? `约定${collection.deduct}` : kindNames[entry.kind]}</Txt></View></View><Txt size={16} weight="700" color={entry.amount > 0 ? collection.color : theme.purple}>{entry.amount > 0 ? '+' : ''}{entry.amount} {collection.symbol}</Txt>{entry.bonus && onUndoBonus && <Button label="撤销" variant="ghost" onPress={() => onUndoBonus(entry.date, entry.bonus!)} />}</View>)}
       <Txt size={11} color={theme.subtle} style={{ marginTop: 18 }}>补打卡或撤回记录会重新计算{collection.name}。休息日暂停坚持天数；连续未完成{collection.deduct}只结算已结束的日期。</Txt>
     </Card>
   </View>;
