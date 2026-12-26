@@ -31,7 +31,8 @@ function InstallGuide() {
   </Card>;
 }
 
-export default function SettingsScreen({ family, updateFamily, data, onReplay, onTask, onRules, onExport, onImport, onPin, onLock, busy }: FamilyProps & {
+export default function SettingsScreen({ family, updateFamily, data, onReplay, onTask, onDeleteTask, onRules, onExport, onImport, onPin, onLock, busy }: FamilyProps & {
+  onDeleteTask: (task: Task) => void;
   onReplay: () => void;
   data: AppData; onTask: (task: Task | null) => void; onRules: () => void; onExport: () => void; onImport: () => void; onPin: () => void; onLock: () => void; busy: boolean;
 }) {
@@ -47,8 +48,15 @@ export default function SettingsScreen({ family, updateFamily, data, onReplay, o
     <Card>
       <View style={[common.between, { marginBottom: 8 }]}><Txt size={18} weight="700">每天做些什么</Txt><Button label="添加任务" icon="plus" onPress={() => onTask(null)} variant="secondary" /></View>
       <Txt size={12} color={theme.muted}>时间、重复日期和必做 / 选做，都可以自由安排。更改影响今天和以后，不改写历史。</Txt>
+      {!data.tasks.some(t => !t.archived) && <Txt style={common.hint}>还没有小任务，点「添加任务」加一个吧。</Txt>}
       {data.tasks.filter((t) => !t.archived).map((task) => <Pressable key={task.id} onPress={() => onTask(task)} accessibilityRole="button" accessibilityLabel={`管理${task.title}`} style={[common.between, { paddingVertical: 17, borderBottomWidth: 1, borderColor: theme.line }]}><View style={[common.row, { gap: 13, flex: 1 }]}><View style={{ backgroundColor: taskMeta[task.icon].bg, width: 46, height: 46, borderRadius: 13, alignItems: 'center', justifyContent: 'center' }}><Txt size={23}>{taskMeta[task.icon].emoji}</Txt></View><View style={{ flex: 1 }}><Txt size={14} weight="600">{task.title} <Txt size={11} color={theme.muted}>{task.required ? '必做' : '选做'}</Txt></Txt><Txt size={11} color={theme.muted}>{task.weekdays.length === 7 ? '每天' : task.weekdays.map((n) => `周${'日一二三四五六'[n]}`).join('、')}{task.minutes ? ` · ${task.minutes} 分钟` : ''}</Txt></View></View><Icon name="chevron-right" size={17} /></Pressable>)}
-      {data.tasks.some((t) => t.archived) && <View style={{ marginTop: 17, gap: 8 }}><Txt size={12} color={theme.muted}>已归档 · 点击可编辑并恢复</Txt><View style={common.wrap}>{data.tasks.filter((t) => t.archived).map((t) => <Button key={t.id} label={`${taskMeta[t.icon].emoji} ${t.title}`} variant="ghost" onPress={() => onTask(t)} />)}</View></View>}
+      {data.tasks.some(t => t.archived) && <View style={{ marginTop: 17, gap: 8 }}>
+        <Txt size={12} color={theme.muted}>已归档 · 点击任务可编辑并恢复</Txt>
+        {data.tasks.filter(t => t.archived).map(t => <View key={t.id} style={common.between}>
+          <Button label={`${taskMeta[t.icon].emoji} ${t.title}`} variant="ghost" style={{ flex: 1 }} onPress={() => onTask(t)} />
+          <Button label="永久删除" variant="danger" disabled={busy} onPress={() => onDeleteTask(t)} />
+        </View>)}
+      </View>}
     </Card>
     <Card>
       <View style={common.between}><Txt size={18} weight="700">规则速览</Txt><Button label="调整规则" icon="sliders" onPress={onRules} variant="ghost" /></View>

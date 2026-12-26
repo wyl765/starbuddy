@@ -10,6 +10,7 @@ type Props = {
   task: Task | null;
   collection: CollectionTheme;
   onSave: (task: Task) => Promise<void>;
+  onDelete: (task: Task) => void;
   onClose: () => void;
 };
 
@@ -36,7 +37,7 @@ export default function TaskEditor(props: Props) {
   return <TaskForm key={props.task?.id ?? 'new-task'} {...props} />;
 }
 
-function TaskForm({ task, collection, onSave, onClose }: Props) {
+function TaskForm({ task, collection, onSave, onDelete, onClose }: Props) {
   const collectible = collections[collection];
   const [title, setTitle] = useState(task?.title ?? '');
   const [note, setNote] = useState(task?.note ?? '');
@@ -287,6 +288,8 @@ function TaskForm({ task, collection, onSave, onClose }: Props) {
                 style={styles.archiveButton}
               />
             )}
+            {task && <Button label="删除这项任务" icon="trash-2" variant="danger" disabled={saving}
+              onPress={() => { Keyboard.dismiss(); onDelete(task); }} />}
           </View>
       )}
 

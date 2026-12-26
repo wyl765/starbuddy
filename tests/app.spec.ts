@@ -660,6 +660,75 @@ test('illness rest and single-task exemptions are reversible without extra stars
   expect(getProgress(await saved(page)).balance).toBe(1);
 });
 
+test.describe('永久删除任务', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  test('删除进行中和归档任务，保留历史余额与其他孩子的同名任务', async ({ page }) => {
+    const today = getToday(), yesterday = addDays(today, -1);
+    const data = reconcile(createInitialData('小星', yesterday), today);
+    data.days[yesterday].completedIds = data.tasks.map(t => t.id);
+    const family = migrate(data);
+    family.children.push(toChild(createInitialData('小满'), 'second'));
+    await page.addInitScript(({ key, family }) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(family));
+    }, { key, family });
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const shot = async (name: string) => {
+      if (process.env.DELETE_SHOTS) await page.screenshot({ path: join(process.env.DELETE_SHOTS, name), animations: 'disabled' });
+    };
+    await page.goto('/');
+    await expect(button('完成阅读时光')).toBeVisible();
+    await settings(page);
+    await button('管理阅读时光').click();
+    await button('删除这项任务').scrollIntoViewIfNeeded();
+    await expect(button('删除这项任务')).toBeInViewport({ ratio: 1 });
+    await shot('01-任务编辑含删除按钮.png');
+    await button('删除这项任务').click();
+    await expect(page.getByText(/删除后无法恢复.*星星会完整保留/)).toBeVisible();
+    await expect(button('确认删除')).toBeInViewport({ ratio: 1 });
+    await shot('02-删除任务二次确认弹窗.png');
+    await button('确认删除').click();
+    await expect(page.getByText('已删除任务')).toBeVisible();
+    await expect(button('管理阅读时光')).toHaveCount(0);
+    await button('今日计划').click();
+    await expect(page.getByText(/今日必做 0\/3/)).toBeVisible();
+    await expect(button('完成阅读时光')).toHaveCount(0);
+    await settings(page);
+    await button('管理练习钢琴').click();
+    await button('归档这项任务').click();
+    await button('确认归档').click();
+    await button('永久删除').click();
+    await button('先等等').click();
+    await button('永久删除').click();
+    await expect(page.getByText('删除「练习钢琴」？')).toBeVisible();
+    await button('确认删除').click();
+    await expect(button('永久删除')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByText(/今日必做 0\/2/)).toBeVisible();
+    const after = await saved(page);
+    expect(after.tasks.map(t => t.id)).toEqual(['english', 'exercise']);
+    expect(after.days[yesterday]).toEqual(data.days[yesterday]);
+    expect(getProgress(after)).toEqual(getProgress(data));
+    expect(childData(await savedFamily(page), 'second').tasks).toEqual(data.tasks);
+  });
+  test('删除已完成的最后一项后两页有空状态且星星保留', async ({ page }) => {
+    const data = createInitialData('小星');
+    const day = data.days[getToday()];
+    data.tasks = data.tasks.slice(0, 1);
+    day.tasks = day.tasks.slice(0, 1);
+    day.completedIds = ['reading'];
+    await page.addInitScript(({ key, data }) => localStorage.setItem(key, JSON.stringify(data)), { key, data });
+    await page.goto('/');
+    await expect(page.getByText(/今日必做 1\/1/)).toBeVisible();
+    await settings(page);
+    for (const name of ['管理阅读时光', '删除这项任务', '确认删除']) await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.getByText(/还没有小任务，点/)).toBeVisible();
+    await page.getByRole('button', { name: '今日计划', exact: true }).click();
+    await expect(page.getByText(/还没有小任务，去家长设置/)).toBeVisible();
+    await expect(page.getByText('阅读时光', { exact: true })).toHaveCount(0);
+    expect(getProgress(await saved(page)).balance).toBe(1);
+  });
+});
+
 test('custom tasks accept zero minutes, edit repeat days, archive and restore', async ({ page }) => {
   await start(page); await settings(page);
   await page.getByRole('button', { name: '添加任务', exact: true }).click();

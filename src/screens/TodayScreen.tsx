@@ -39,15 +39,18 @@ export default function TodayScreen({ onMute, guide, data, date, onDate, onToggl
   const today = getToday();
   const day = data.days[date];
   const progress = getProgress(data, today);
+  const isToday = date === today;
+  const activeIds = new Set(data.tasks.filter(t => !t.archived).map(t => t.id));
+  const tasks = isToday ? day.tasks.filter(t => activeIds.has(t.id)) : day.tasks;
   const summary = summarizeDay(day, today);
+  const plan = isToday ? summarizeDay({ ...day, tasks }, today) : summary;
   const collection = getCollection(data);
   const experience = getExperience(data);
   const dateObject = new Date(`${date}T12:00:00`);
   const weekStart = addDays(date, -((dateObject.getDay() + 6) % 7));
   const week = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
   const goal = data.rewards.find((r) => r.id === data.settings.goalRewardId && !r.archived) ?? data.rewards.find((r) => !r.archived);
-  const { completedCount: done, requiredCount: all, optionalCount, optionalDone } = summary;
-  const isToday = date === today;
+  const { completedCount: done, requiredCount: all, optionalCount, optionalDone } = plan;
   const [selected, select] = React.useState<DayTask | null>(null);
   const target = isToday && timerTarget(day, selected);
   const goalPercent = goal ? Math.min(1, progress.balance / goal.cost) : 0;
@@ -73,7 +76,7 @@ export default function TodayScreen({ onMute, guide, data, date, onDate, onToggl
             <IconButton icon="sliders" label="管理任务" onPress={onManage} />
           </View>
           <Txt size={13} weight="700" color={theme.purpleDark}>{day.restReason ? '整天请假 · 不发奖励，也不扣除' : !all
-            ? `${summary.excusedCount ? '必做全请假' : '自由日'} · 不发基础奖励，也不扣除`
+            ? summary.baseStars ? '今日已获基础奖励' : `${plan.excusedCount ? '必做全请假' : '自由日'} · 不发基础奖励，也不扣除`
             : `${isToday ? '今日' : '当日'}必做 ${done}/${all} · ${summary.allComplete ? '已获基础奖励' : '全部完成得'} 1 ${collection.unit}${collection.name}`}</Txt>
           {!!optionalCount && <Txt size={12} color={theme.muted} style={{ marginTop: 4 }}>额外挑战 {optionalDone}/{optionalCount} · 自愿参加</Txt>}
           {day.restReason && <View style={[common.hint, { marginTop: 16, flexDirection: 'row', gap: 10 }]}><Txt>☁️</Txt><Txt size={13} color={theme.purpleDark} style={{ flex: 1 }}>休息日 · {day.restReason}{'\n'}这一天不计入连续未完成，也不会{collection.deduct}。</Txt></View>}
@@ -81,7 +84,8 @@ export default function TodayScreen({ onMute, guide, data, date, onDate, onToggl
             {Array.from({length:all},(_,index)=><View key={index} style={{flex:1,height:9,borderRadius:5,backgroundColor:index<done?'#18b69c':'#d9e0f4'}}/>)}
           </View>}
           <View style={{ gap: 7 }}>
-            {day.tasks.map(task => {
+            {isToday && !activeIds.size && <Txt color={theme.muted}>还没有小任务，去家长设置加一个吧。</Txt>}
+            {tasks.map(task => {
               const complete = day.completedIds.includes(task.id);
               const excused = day.excusedIds.includes(task.id);
               const meta = taskMeta[task.icon];

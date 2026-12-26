@@ -171,6 +171,20 @@ export function setBonus(data: AppData, date: string, reason: string | null, tod
     return { ...day, bonusReason: value };
   }, today);
 }
+export function deleteTask(input: AppData, taskId: string, today = getToday()): AppData {
+  const data = reconcile(input, today);
+  const tasks = data.tasks.filter(task => task.id !== taskId);
+  if (tasks.length === data.tasks.length) throw new Error('没有找到这项任务。');
+  const next = { ...data, tasks };
+  const day = data.days[today];
+  // Completed snapshots are receipts, even when the last required task is deleted.
+  if (day.completedIds.includes(taskId) || !day.tasks.some(task => task.id === taskId)) return next;
+  return changeDay(next, today, current => ({
+    ...current,
+    tasks: current.tasks.filter(task => task.id !== taskId),
+    excusedIds: current.excusedIds.filter(id => id !== taskId),
+  }), today);
+}
 export function saveTask(input: AppData, task: Task, today = getToday()): AppData {
   if (!task.id || !task.title.trim() || task.title.trim().length > 30 || task.note.length > 100) throw new Error('任务名称为 1–30 字，备注不超过 100 字。');
   if (!Number.isInteger(task.minutes) || task.minutes < 0 || task.minutes > 240) throw new Error('任务时长须为 0–240 分钟的整数。');
@@ -181,6 +195,8 @@ export function saveTask(input: AppData, task: Task, today = getToday()): AppDat
   const next = { ...data, tasks };
   const day = data.days[today];
   const dayTasks = plannedTasks(next, today);
+  const templateIds = new Set(tasks.map(t => t.id));
+  dayTasks.push(...day.tasks.filter(t => !templateIds.has(t.id) && day.completedIds.includes(t.id)));
   const ids = new Set(dayTasks.map((t) => t.id));
   return safe({ ...next, days: { ...data.days, [today]: rememberDailyEarning(day, { ...day, tasks: dayTasks, completedIds: day.completedIds.filter((id) => ids.has(id)), excusedIds: day.excusedIds.filter((id) => ids.has(id)) }, today) } }, today);
 }

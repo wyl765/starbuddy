@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { exportBackup, pickBackup } from './src/backup';
 import { readRecoveryBackup } from './src/storage';
-import { getProgress, getToday, hasFutureRecords, redeemReward, refundRedemption, saveReward, saveTask, setBonus, setRestDay, setTaskExcused, toggleTask } from './src/engine';
+import { deleteTask, getProgress, getToday, hasFutureRecords, redeemReward, refundRedemption, saveReward, saveTask, setBonus, setRestDay, setTaskExcused, toggleTask } from './src/engine';
 import { theme } from './src/theme';
 import { useAppData } from './src/useAppData';
 import { collections, defaultExperience, getCollection, getExperience } from './src/collections';
@@ -150,6 +150,14 @@ function StarApp() {
   const redeem = (reward: Reward) => guard(() => setDialog({ kind: 'confirm', title: '让小心愿成真', description: `用 ${reward.cost} ${collection.unit}${collection.name}兑换「${reward.title}」。\n\n确认后会扣除${collection.name}，请家长兑现礼物。误操作可在礼品屋的兑换记录中撤销。`, label: `确认兑换 · ${reward.cost} ${collection.symbol}`, action: async () => { await store.commit((d) => redeemReward(d, reward.id)); showNotice('心愿实现啦！记得和家长一起兑现礼物。'); } }));
   const refund = (entry: Redemption) => guard(() => setDialog({ kind: 'confirm', title: '撤销这次兑换', description: `撤销「${entry.title}」的兑换，并退还 ${entry.cost} ${collection.unit}${collection.name}。原始记录会保留。`, label: '确认撤销并退还', action: async () => { await store.commit((d) => refundRedemption(d, entry.id)); showNotice(`${collection.name}已经退回。`); } }));
   const editTask = (task: Task | null) => guard(() => setDialog({ kind: 'task', task }));
+  const confirmDeleteTask = (task: Task) => guard(() => setDialog({
+    kind: 'confirm', title: `删除「${task.title}」？`, label: '确认删除', danger: true,
+    description: `删除后无法恢复，会从任务列表和今日未完成计划中移除；过去已完成的打卡和获得的${collection.name}会完整保留。`,
+    action: async () => {
+      await store.commit(d => deleteTask(d, task.id));
+      showNotice('已删除任务');
+    },
+  }));
   const editReward = (reward: Reward | null) => guard(() => setDialog({ kind: 'reward', reward }));
   const completeTask = (taskId: string, selectedDate: string) => {
     const action = () => {
@@ -190,7 +198,7 @@ function StarApp() {
     if (!data) return null;
     if (dialog.kind === 'experience') return <Sheet title="装扮我的小世界" subtitle="喜欢什么，就选什么。努力的价值不会变。" onClose={close} reducedMotion={reducedMotion}><ExperienceEditor initial={experience} balance={getProgress(data).balance} onSave={async (value) => { await store.commit((d) => ({ ...d, settings: { ...d.settings, experience: value } })); close(); }} /></Sheet>;
     if (dialog.kind === 'gate') return <Sheet title="请家长来一下" onClose={close}><ParentGate pinHash={data.settings.parentPinHash} onUnlock={unlock} /></Sheet>;
-    if (dialog.kind === 'task') return <Sheet title={dialog.task ? '调整小任务' : '添加一个小任务'} subtitle="小目标，更容易养成大习惯" onClose={close}><TaskEditor task={dialog.task} collection={experience.collection} onSave={async (task) => { await store.commit((d) => saveTask(d, task)); showNotice('任务计划已更新。'); close(); }} onClose={close} /></Sheet>;
+    if (dialog.kind === 'task') return <Sheet title={dialog.task ? '调整小任务' : '添加一个小任务'} subtitle="小目标，更容易养成大习惯" onClose={close}><TaskEditor task={dialog.task} collection={experience.collection} onDelete={confirmDeleteTask} onSave={async (task) => { await store.commit((d) => saveTask(d, task)); showNotice('任务计划已更新。'); close(); }} onClose={close} /></Sheet>;
     if (dialog.kind === 'reward') return <Sheet title={dialog.reward ? '调整小心愿' : '添加一份小心愿'} onClose={close}><RewardEditor reward={dialog.reward} collection={experience.collection} onSave={async (reward) => { await store.commit((d) => saveReward(d, reward)); showNotice('心愿已保存。'); close(); }} onClose={close} /></Sheet>;
     if (dialog.kind === 'rules') return <Sheet title="我们的小约定" onClose={close}><RulesEditor data={data} onSave={async (next) => { await store.commit((d) => ({ ...d, childName: next.childName, settings: { ...d.settings, penalty: next.settings.penalty } })); showNotice(`约定已保存，${collection.deduct}规则从明天开始生效。`); close(); }} onClose={close} /></Sheet>;
     if (dialog.kind === 'pin') return <Sheet title="设置家长密码" onClose={close}><PinForm onSave={async (hash) => { await store.commit((d) => ({ ...d, settings: { ...d.settings, parentPinHash: hash } })); showNotice('家长密码已保存，请妥善记住。'); }} onClose={close} /></Sheet>;
@@ -296,7 +304,7 @@ function StarApp() {
             {tab === 'history' && <HistoryScreen data={data} onSelectDate={(d) => { setDate(d); navigate('today'); }} />}
             {tab === 'settings' && parent && <SettingsScreen family={family} updateFamily={store.updateFamily} data={data} onReplay={() => {
               lock(); setDate(getToday()); setTourStep(0); setReplaying(true); navigate('today');
-            }} onTask={editTask} onRules={() => setDialog({ kind: 'rules' })} onExport={() => void exportFile()} onImport={() => void importFile()} onPin={() => setDialog({ kind: 'pin' })} onLock={lock} busy={transferBusy || store.saving} />}
+            }} onTask={editTask} onDeleteTask={confirmDeleteTask} onRules={() => setDialog({ kind: 'rules' })} onExport={() => void exportFile()} onImport={() => void importFile()} onPin={() => setDialog({ kind: 'pin' })} onLock={lock} busy={transferBusy || store.saving} />}
           </View>
         </ScrollView>
         {!desktop && target && guide}

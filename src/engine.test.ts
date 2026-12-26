@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, createInitialData, getProgress, getToday, reconcile, redeemReward, refundRedemption, saveReward, saveTask, setBonus, setRestDay, setTaskExcused, summarizeDay, toggleTask } from './engine';
+import { addDays, createInitialData, deleteTask, getProgress, getToday, reconcile, redeemReward, refundRedemption, saveReward, saveTask, setBonus, setRestDay, setTaskExcused, summarizeDay, toggleTask } from './engine';
+import { timerTarget } from './countdown';
 import type { AppData } from './types';
 import { taskCompletion } from './completion';
 import { collectionThemes, defaultExperience, getCollection, getExperience } from './collections';
@@ -13,6 +14,56 @@ function complete(data: AppData, day = date, today = day) {
   }
   return next;
 }
+test('删除活跃任务更新分母，清理请假并停止计时', () => {
+  const initial = createInitialData('小星', date);
+  const selected = initial.days[date].tasks[0];
+  const next = deleteTask(initial, selected.id, date);
+  assert.equal(timerTarget(next.days[date], selected), undefined);
+  assert.equal(summarizeDay(next.days[date], date).requiredCount, 3);
+  assert.equal(initial.tasks.length, 4);
+  const excused = setTaskExcused(next, date, 'piano', true, date);
+  assert.deepEqual(deleteTask(excused, 'piano', date).days[date].excusedIds, []);
+});
+test('删除归档任务不改变当天计划，不能重复删除', () => {
+  const initial = createInitialData('小星', date);
+  const archived = saveTask(initial, { ...initial.tasks[0], archived: true }, date);
+  const next = deleteTask(archived, 'reading', date);
+  assert.equal(next.tasks.length, 3);
+  assert.deepEqual(next.days, archived.days);
+  assert.throws(() => deleteTask(next, 'reading', date), /没有找到/);
+});
+test('删除至零任务保留历史快照、奖励、兑换和连续记录，次日不再安排', () => {
+  const tomorrow = addDays(date, 1);
+  const earned = setBonus(complete(createInitialData('小星', date)), date, '认真', date);
+  const spent = redeemReward(saveReward(earned, { ...earned.rewards[0], cost: 1 }), 'blind-box', date);
+  const before = structuredClone(spent.days[date]);
+  const ledger = getProgress(spent, tomorrow);
+  const next = spent.tasks.reduce((d, t) => deleteTask(d, t.id, tomorrow), spent);
+  assert.deepEqual(next.tasks, []);
+  assert.deepEqual(next.days[date], before);
+  assert.deepEqual(getProgress(next, tomorrow), ledger);
+  assert.equal(summarizeDay(next.days[tomorrow], tomorrow).status, 'unscheduled');
+  const later = addDays(tomorrow, 1);
+  assert.deepEqual(reconcile(next, later).days[later].tasks, []);
+});
+test('删除今日已完成任务后再编辑其他任务，已花掉的完成星仍有凭据', () => {
+  const initial = createInitialData('小星', date);
+  const single = initial.tasks.slice(1).reduce((d, t) => deleteTask(d, t.id, date), initial);
+  const earned = complete(single);
+  const spent = redeemReward(saveReward(earned, { ...earned.rewards[0], cost: 1 }), 'blind-box', date);
+  const next = deleteTask(spent, 'reading', date);
+  assert.deepEqual(next.tasks, []);
+  assert.deepEqual(next.days[date].completedIds, ['reading']);
+  const edited = saveTask(next, { ...initial.tasks[1], required: false }, date);
+  assert.deepEqual(getProgress(edited, date), getProgress(spent, date));
+});
+test('删除最后一个未完成项后按剩余必做结算一次', () => {
+  const initial = createInitialData('小星', date);
+  const partial = initial.tasks.slice(1).reduce((d, t) => toggleTask(d, date, t.id, date), initial);
+  const next = deleteTask(partial, 'reading', date);
+  assert.equal(getProgress(reconcile(next, date), date).balance, 1);
+  assert.equal(next.days[date].celebratedDaily, true);
+});
 test('starts with real tasks but no invented progress', () => {
   const data = createInitialData('小星', date);
   assert.equal(data.childName, '小星');
