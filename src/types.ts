@@ -115,7 +115,7 @@ export interface FamilyData {
   schemaVersion: 2;
   revision?: number;
   activeChildId: string;
-  settings: { parentPinHash: string | null; muted: boolean };
+  settings: { parentPinHash: string | null; muted: boolean; language?: import('./i18n').LanguageSetting };
   children: ChildProfile[];
 }
 

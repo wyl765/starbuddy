@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { AppData, DayRecord, DaySummary, DayTask, LedgerEntry, Progress, Redemption, Reward, Task } from './types';
 import { getCollection } from './collections';
 
@@ -8,9 +9,9 @@ export function getToday(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 function parseDate(date: string): Date {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('日期格式无效。');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(t('日期格式无效。', 'Invalid date format.'));
   const value = new Date(`${date}T12:00:00`);
-  if (!Number.isFinite(value.getTime()) || getToday(value) !== date) throw new Error('日期无效。');
+  if (!Number.isFinite(value.getTime()) || getToday(value) !== date) throw new Error(t('日期无效。', 'Invalid date.'));
   return value;
 }
 export function addDays(date: string, count: number): string {
@@ -31,21 +32,21 @@ function plannedTasks(data: AppData, date: string): DayTask[] {
 }
 export function createInitialData(childName: string, today = getToday()): AppData {
   const name = childName.trim();
-  if (!name) throw new Error('请填写孩子的名字或昵称。');
-  if (name.length > 20) throw new Error('名字或昵称最多 20 个字。');
+  if (!name) throw new Error(t('请填写孩子的名字或昵称。', 'Enter your child’s name or nickname.'));
+  if (name.length > 20) throw new Error(t('名字或昵称最多 20 个字。', 'Use up to 20 characters for the name.'));
   const weekdays = [1, 2, 3, 4, 5, 6, 0];
   const tasks: Task[] = [
-    { id: 'reading', title: '阅读时光', note: '在书里，发现一个新世界', icon: 'book', minutes: 30, weekdays, required: true, archived: false },
-    { id: 'piano', title: '练习钢琴', note: '让小小的音符跳起舞', icon: 'piano', minutes: 20, weekdays, required: true, archived: false },
-    { id: 'english', title: '英语小课堂', note: '每天进步一点点', icon: 'english', minutes: 15, weekdays, required: true, archived: false },
-    { id: 'exercise', title: '快乐运动', note: '动一动，能量满满', icon: 'sport', minutes: 30, weekdays, required: true, archived: false },
+    { id: 'reading', title: t('阅读时光', 'Reading time'), note: t('在书里，发现一个新世界', 'Discover a new world in a book.'), icon: 'book', minutes: 30, weekdays, required: true, archived: false },
+    { id: 'piano', title: t('练习钢琴', 'Piano practice'), note: t('让小小的音符跳起舞', 'Make those notes dance!'), icon: 'piano', minutes: 20, weekdays, required: true, archived: false },
+    { id: 'english', title: t('英语小课堂', 'English time'), note: t('每天进步一点点', 'Learn a little more every day.'), icon: 'english', minutes: 15, weekdays, required: true, archived: false },
+    { id: 'exercise', title: t('快乐运动', 'Get moving'), note: t('动一动，能量满满', 'Move your body and feel energized.'), icon: 'sport', minutes: 30, weekdays, required: true, archived: false },
   ];
   return reconcile({
     schemaVersion: 1, childName: name, startedOn: today, tasks, days: {}, stickerBook: emptyBook(),
     rewards: [
-      { id: 'blind-box', title: '一个惊喜盲盒', note: '打开一份未知的小惊喜', icon: 'gift', cost: 8, archived: false },
-      { id: 'favorite-toy', title: '心爱的玩具', note: '那个一直想带回家的小伙伴', icon: 'toy', cost: 15, archived: false },
-      { id: 'sweet-treat', title: '一份美味点心', note: '一起享受甜甜的亲子时光', icon: 'snack', cost: 5, archived: false },
+      { id: 'blind-box', title: t('一个惊喜盲盒', 'Mystery box'), note: t('打开一份未知的小惊喜', 'Open a little surprise.'), icon: 'gift', cost: 8, archived: false },
+      { id: 'favorite-toy', title: t('心爱的玩具', 'Favorite toy'), note: t('那个一直想带回家的小伙伴', 'Bring home that toy you’ve been wishing for.'), icon: 'toy', cost: 15, archived: false },
+      { id: 'sweet-treat', title: t('一份美味点心', 'Sweet treat'), note: t('一起享受甜甜的亲子时光', 'Share something delicious together.'), icon: 'snack', cost: 5, archived: false },
     ],
     redemptions: [],
     settings: { penalty: { enabled: false, afterDays: 2, stars: 1 }, parentPinHash: null, goalRewardId: 'blind-box' },
@@ -87,13 +88,13 @@ export function reconcile(data: AppData, today = getToday()): AppData {
 
 function fillDays(data: AppData, today: string, ledgerDates?: string[]): AppData {
   parseDate(data.startedOn); parseDate(today);
-  if (hasFutureRecords(data, today)) throw new Error('设备日期早于已有记录，请检查系统日期后重试。');
+  if (hasFutureRecords(data, today)) throw new Error(t('设备日期早于已有记录，请检查系统日期后重试。', 'Your records include future dates. Check your device date and try again.'));
   const ledgerTasks = ledgerDates && new Map<number, DayTask[]>();
   let date = data.startedOn;
   let days = data.days;
   let count = 0;
   while (date <= today) {
-    if (++count > MAX_HISTORY_DAYS) throw new Error('记录时间跨度过大，请检查设备日期。');
+    if (++count > MAX_HISTORY_DAYS) throw new Error(t('记录时间跨度过大，请检查设备日期。', 'These records span too many years. Check your device date.'));
     ledgerDates?.push(date);
     if (!days[date]) {
       if (days === data.days) days = { ...days };
@@ -145,7 +146,7 @@ export function packProgress(data: AppData, today = getToday()) {
 
 export function openPack(data: AppData, random = Math.random) {
   const book = data.stickerBook ?? emptyBook();
-  if (!packProgress(data).availablePacks) throw new Error('还没有可拆的盲盒。');
+  if (!packProgress(data).availablePacks) throw new Error(t('还没有可拆的盲盒。', 'No boxes to open yet.'));
   const { id } = drawSticker(book, random);
   return { ...data, stickerBook: { ...book, openedCount: book.openedCount + 1,
     unlockedIds: [...book.unlockedIds, id], lastOpenedId: id } };
@@ -153,10 +154,10 @@ export function openPack(data: AppData, random = Math.random) {
 
 export function toggleSticker(data: AppData, id: string) {
   const book = data.stickerBook;
-  if (!book?.unlockedIds.includes(id)) throw new Error('还没有收集到这张贴纸。');
+  if (!book?.unlockedIds.includes(id)) throw new Error(t('还没有收集到这张贴纸。', 'You haven’t collected this sticker yet.'));
   const equippedIds = book.equippedIds.includes(id)
     ? book.equippedIds.filter(item => item !== id) : [...book.equippedIds, id];
-  if (equippedIds.length > 3) throw new Error('首页最多贴 3 张，先取下一张吧。');
+  if (equippedIds.length > 3) throw new Error(t('首页最多贴 3 张，先取下一张吧。', 'You can display three stickers. Take one off first.'));
   return { ...data, stickerBook: { ...book, equippedIds } };
 }
 
@@ -192,7 +193,7 @@ export function getProgress(input: AppData, today = getToday()): Progress {
   for (const date of timeline) {
     const day = data.days[date] ?? newDay(data, date, []);
     const summary = summarizeDay(day, today);
-    if (summary.baseStars) { add({ id: `daily:${date}`, date, kind: 'daily', title: '完成全部必做任务', amount: 1 }); totalEarned++; completedDays++; }
+    if (summary.baseStars) { add({ id: `daily:${date}`, date, kind: 'daily', title: t('完成全部必做任务', 'All required tasks done'), amount: 1 }); totalEarned++; completedDays++; }
     if (summary.bonusStars) {
       for (const bonus of dayBonuses(day)) {
         add({ id: `bonus:${date}:${bonus.id}`, date, kind: 'bonus', title: bonus.reason, amount: bonus.amount, bonus });
@@ -205,7 +206,7 @@ export function getProgress(input: AppData, today = getToday()): Progress {
       totalSpent += redemption.cost;
     }
     for (const redemption of refunds.get(date) ?? []) {
-      add({ id: `refund:${redemption.id}`, date, kind: 'refund', title: `撤销兑换：${redemption.title}`, amount: redemption.cost });
+      add({ id: `refund:${redemption.id}`, date, kind: 'refund', title: t(`撤销兑换：${redemption.title}`, `Refund: ${redemption.title}`), amount: redemption.cost });
       totalSpent -= redemption.cost;
     }
     if (summary.status === 'complete') streak++;
@@ -217,7 +218,7 @@ export function getProgress(input: AppData, today = getToday()): Progress {
       missed++;
       if (missed % day.penaltyRule.afterDays === 0) {
         const amount = Math.min(Math.max(0, balance), day.penaltyRule.stars);
-        if (amount > 0) { add({ id: `penalty:${date}`, date, kind: 'penalty', title: `连续 ${day.penaltyRule.afterDays} 个计划日未完成`, amount: -amount }); totalPenalties += amount; }
+        if (amount > 0) { add({ id: `penalty:${date}`, date, kind: 'penalty', title: t(`连续 ${day.penaltyRule.afterDays} 个计划日未完成`, `Missed ${day.penaltyRule.afterDays} scheduled days in a row`), amount: -amount }); totalPenalties += amount; }
       }
     } else if (summary.status !== 'pending') missed = 0;
   }
@@ -235,7 +236,7 @@ export function firstUnfundedDate(data: AppData, progress: Progress): string | n
   return null;
 }
 function safe(next: AppData, today: string): AppData {
-  if (firstUnfundedDate(next, getProgress(next, today))) throw new Error(`这些${getCollection(next).name}已经兑换过礼物。请先在礼品屋撤销相关兑换，再修改记录。`);
+  if (firstUnfundedDate(next, getProgress(next, today))) throw new Error(t(`这些${getCollection(next).name}已经兑换过礼物。请先在礼品屋撤销相关兑换，再修改记录。`, `You’ve already spent those ${getCollection(next).name}. Undo the redemption in the shop before editing this record.`));
   return next;
 }
 function rememberDailyEarning(before: DayRecord, after: DayRecord, today: string): DayRecord {
@@ -245,20 +246,20 @@ function rememberDailyEarning(before: DayRecord, after: DayRecord, today: string
     : after;
 }
 function changeDay(input: AppData, date: string, change: (day: DayRecord) => DayRecord, today: string): AppData {
-  if (date > today || date < input.startedOn) throw new Error('只能修改开始记录后、今天及以前的日期。');
+  if (date > today || date < input.startedOn) throw new Error(t('只能修改开始记录后、今天及以前的日期。', 'Choose a day between your start date and today.'));
   const data = reconcile(input, today);
   const day = data.days[date];
-  if (!day) throw new Error('没有找到这一天的记录。');
+  if (!day) throw new Error(t('没有找到这一天的记录。', 'No record found for this day.'));
   return safe({ ...data, days: { ...data.days, [date]: rememberDailyEarning(day, change(day), today) } }, today);
 }
 function requireTask(day: DayRecord, id: string) {
-  if (!day.tasks.some((task) => task.id === id)) throw new Error('这一天没有安排这个任务。');
-  if (day.restReason) throw new Error('今天是休息日，请先取消整天请假。');
+  if (!day.tasks.some((task) => task.id === id)) throw new Error(t('这一天没有安排这个任务。', 'This task isn’t scheduled for that day.'));
+  if (day.restReason) throw new Error(t('今天是休息日，请先取消整天请假。', 'Cancel the day off first.'));
 }
 export function toggleTask(data: AppData, date: string, taskId: string, today = getToday()): AppData {
   return changeDay(data, date, (day) => {
     requireTask(day, taskId);
-    if (day.excusedIds.includes(taskId)) throw new Error('这个任务已请假，请先取消单项请假。');
+    if (day.excusedIds.includes(taskId)) throw new Error(t('这个任务已请假，请先取消单项请假。', 'Remove the excused status first.'));
     return { ...day, completedIds: day.completedIds.includes(taskId) ? day.completedIds.filter((id) => id !== taskId) : [...day.completedIds, taskId] };
   }, today);
 }
@@ -270,7 +271,7 @@ export function setTaskExcused(data: AppData, date: string, taskId: string, excu
 }
 function reasonText(reason: string | null): string | null {
   if (reason === null) return null;
-  if (!reason.trim() || reason.length > 100) throw new Error('请填写 1–100 字的原因。');
+  if (!reason.trim() || reason.length > 100) throw new Error(t('请填写 1–100 字的原因。', 'Enter a reason in 1–100 characters.'));
   return reason.trim();
 }
 export function setRestDay(data: AppData, date: string, reason: string | null, today = getToday()): AppData {
@@ -278,10 +279,10 @@ export function setRestDay(data: AppData, date: string, reason: string | null, t
   return changeDay(data, date, (day) => ({ ...day, restReason: value }), today);
 }
 export function addBonus(data: AppData, date: string, amount: number, reason: string, today = getToday()): AppData {
-  if (!Number.isInteger(amount) || amount < 1 || amount > 99) throw new Error('奖励数量须为 1–99 的整数。');
-  const value = reasonText(reason.trim() || '家长表扬')!;
+  if (!Number.isInteger(amount) || amount < 1 || amount > 99) throw new Error(t('奖励数量须为 1–99 的整数。', 'Enter a whole number from 1 to 99.'));
+  const value = reasonText(reason.trim() || t('家长表扬', 'Parent bonus'))!;
   return changeDay(data, date, (day) => {
-    if (day.restReason) throw new Error(`休息日不奖励${getCollection(data).name}，请先取消整天请假。`);
+    if (day.restReason) throw new Error(t(`休息日不奖励${getCollection(data).name}，请先取消整天请假。`, 'Cancel the day off before adding a bonus.'));
     const bonus = { id: createId(), amount, reason: value, createdAt: new Date().toISOString() };
     return { ...day, bonusReason: null, bonuses: [...dayBonuses(day), bonus] };
   }, today);
@@ -290,14 +291,14 @@ export function removeBonus(data: AppData, date: string, id: string, today = get
   return changeDay(data, date, (day) => {
     const items = dayBonuses(day);
     const bonuses = items.filter(item => item.id !== id);
-    if (items.length === bonuses.length) throw new Error('没有找到这笔奖励。');
+    if (items.length === bonuses.length) throw new Error(t('没有找到这笔奖励。', 'Bonus not found.'));
     return { ...day, bonusReason: null, bonuses };
   }, today);
 }
 export function deleteTask(input: AppData, taskId: string, today = getToday()): AppData {
   const data = reconcile(input, today);
   const tasks = data.tasks.filter(task => task.id !== taskId);
-  if (tasks.length === data.tasks.length) throw new Error('没有找到这项任务。');
+  if (tasks.length === data.tasks.length) throw new Error(t('没有找到这项任务。', 'Task not found.'));
   const next = { ...data, tasks };
   const day = data.days[today];
   // Completed snapshots are receipts, even when the last required task is deleted.
@@ -309,9 +310,9 @@ export function deleteTask(input: AppData, taskId: string, today = getToday()): 
   }), today);
 }
 export function saveTask(input: AppData, task: Task, today = getToday()): AppData {
-  if (!task.id || !task.title.trim() || task.title.trim().length > 30 || task.note.length > 100) throw new Error('任务名称为 1–30 字，备注不超过 100 字。');
-  if (!Number.isInteger(task.minutes) || task.minutes < 0 || task.minutes > 240) throw new Error('任务时长须为 0–240 分钟的整数。');
-  if (!task.weekdays.length || new Set(task.weekdays).size !== task.weekdays.length || task.weekdays.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) throw new Error('请至少选择一个有效的重复日期。');
+  if (!task.id || !task.title.trim() || task.title.trim().length > 30 || task.note.length > 100) throw new Error(t('任务名称为 1–30 字，备注不超过 100 字。', 'Use 1–30 characters for the task name and up to 100 for the note.'));
+  if (!Number.isInteger(task.minutes) || task.minutes < 0 || task.minutes > 240) throw new Error(t('任务时长须为 0–240 分钟的整数。', 'Enter a whole number of minutes from 0 to 240.'));
+  if (!task.weekdays.length || new Set(task.weekdays).size !== task.weekdays.length || task.weekdays.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) throw new Error(t('请至少选择一个有效的重复日期。', 'Choose at least one day of the week.'));
   const data = reconcile(input, today);
   const normalized = { ...task, title: task.title.trim(), note: task.note.trim(), weekdays: [...task.weekdays] };
   const tasks = data.tasks.some((t) => t.id === task.id) ? data.tasks.map((t) => t.id === task.id ? normalized : t) : [...data.tasks, normalized];
@@ -328,8 +329,8 @@ export function saveTask(input: AppData, task: Task, today = getToday()): AppDat
   return safe({ ...next, days: { ...data.days, [today]: rememberDailyEarning(day, { ...day, tasks: dayTasks, completedIds: day.completedIds.filter((id) => ids.has(id)), excusedIds: day.excusedIds.filter((id) => ids.has(id)) }, today) } }, today);
 }
 export function saveReward(data: AppData, reward: Reward): AppData {
-  if (!reward.id || !reward.title.trim() || reward.title.trim().length > 30 || reward.note.length > 100) throw new Error('心愿名称为 1–30 字，备注不超过 100 字。');
-  if (!Number.isInteger(reward.cost) || reward.cost < 1 || reward.cost > 999) throw new Error(`兑换价格须为 1–999 ${getCollection(data).unit}${getCollection(data).name}。`);
+  if (!reward.id || !reward.title.trim() || reward.title.trim().length > 30 || reward.note.length > 100) throw new Error(t('心愿名称为 1–30 字，备注不超过 100 字。', 'Use 1–30 characters for the wish and up to 100 for the note.'));
+  if (!Number.isInteger(reward.cost) || reward.cost < 1 || reward.cost > 999) throw new Error(t(`兑换价格须为 1–999 ${getCollection(data).unit}${getCollection(data).name}。`, `Enter a cost from 1 to 999 ${getCollection(data).name}.`));
   const normalized = { ...reward, title: reward.title.trim(), note: reward.note.trim() };
   return {
     ...data,
@@ -340,14 +341,14 @@ export function saveReward(data: AppData, reward: Reward): AppData {
 export function redeemReward(input: AppData, rewardId: string, today = getToday()): AppData {
   const data = reconcile(input, today);
   const reward = data.rewards.find((r) => r.id === rewardId && !r.archived);
-  if (!reward) throw new Error('这个心愿已归档或不存在。');
-  if (getProgress(data, today).balance < reward.cost) throw new Error(`${getCollection(data).name}还不够，再积攒一点点吧。`);
+  if (!reward) throw new Error(t('这个心愿已归档或不存在。', 'This wish is archived or no longer available.'));
+  if (getProgress(data, today).balance < reward.cost) throw new Error(t(`${getCollection(data).name}还不够，再积攒一点点吧。`, `Keep going! You need a few more ${getCollection(data).name}.`));
   return { ...data, redemptions: [...data.redemptions, { id: createId(), rewardId, title: reward.title, icon: reward.icon, cost: reward.cost, date: today, createdAt: new Date().toISOString(), refunded: false }] };
 }
 export function refundRedemption(input: AppData, redemptionId: string, today = getToday()): AppData {
   const data = reconcile(input, today);
   const entry = data.redemptions.find((r) => r.id === redemptionId);
-  if (!entry) throw new Error('没有找到这次兑换。');
+  if (!entry) throw new Error(t('没有找到这次兑换。', 'Redemption not found.'));
   if (entry.refunded) return data;
   return { ...data, redemptions: data.redemptions.map((r) => r.id === redemptionId ? { ...r, refunded: true, refundedOn: today } : r) };
 }

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import React, { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { collections, getCompanionName } from '../collections';
@@ -41,12 +42,10 @@ export function TaskPulse({ children, event, reduced }: { children: ReactNode; e
   </Animated.View>;
 }
 
-const greetings = ['击掌！我们一起慢慢来。', '先挑一件你想做的小事吧。', '休息一下，再出发也很好。'];
-
 function Decoration({ id, index, reduced }: { id: string; index: number; reduced: boolean }) {
   const [tap, setTap] = useState(0);
   const transform = useBounce(tap, 0, reduced);
-  return <Pressable testID="home-sticker" accessibilityRole="button" accessibilityLabel={`首页贴纸：${stickers.find(s => s.id === id)?.name}`}
+  return <Pressable testID="home-sticker" accessibilityRole="button" accessibilityLabel={`${t('首页贴纸：', 'Home sticker: ')}${stickers.find(s => s.id === id)?.name}`}
     onPress={() => { sound.play(index === 1 ? 'chirp' : 'purr'); setTap(n => n + 1); }}
     style={[{position:'absolute',transform:[{rotate:index===1?'13deg':'-12deg'}]},
       index===0?{top:1,left:2}:index===1?{bottom:2,right:0}:{bottom:1,left:1}]}>
@@ -77,12 +76,20 @@ export function CompanionPanel({ data, saveBook, onMute, experience, feedback, r
   const level = [1, 5, 14].filter(n => earned >= n).length;
   const packs = data.stickerBook?.openedCount === stickers.length ? 0 : packProgress(data).availablePacks;
   const item = collections[experience.collection];
-  const message = resting ? '今天好好休息，我们不着急。' : feedback && wave.afterFeedback !== feedback.id ? '这份认真，我看见啦！' : wave.count ? greetings[(wave.count - 1) % greetings.length] : '点点我，来个击掌吧！';
+  const buddy = getCompanionName(experience);
+  const greetings = [
+    t('击掌！我们一起慢慢来。', 'High five! One step at a time.'),
+    t('先挑一件你想做的小事吧。', 'Pick one little thing to try.'),
+    t('休息一下，再出发也很好。', 'It’s okay to pause and try again.'),
+  ];
+  const message = resting ? t('今天好好休息，我们不着急。', 'Rest up today. No rush!')
+    : feedback && wave.afterFeedback !== feedback.id ? t('这份认真，我看见啦！', 'I saw how hard you tried!')
+    : wave.count ? greetings[(wave.count - 1) % greetings.length] : t('点点我，来个击掌吧！', 'Tap me for a high five!');
   return <View style={styles.companion}>
     <View style={[common.row,{justifyContent:'center',paddingHorizontal:mini?4:narrow?8:14,paddingVertical:mini?3:10,gap:mini?2:narrow?6:10}]}>
       <Sky/>
       <View style={{width:size,alignSelf:'stretch',justifyContent:'center',minHeight:size}}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`和${getCompanionName(experience)}击掌`} onPress={() => {
+      <Pressable accessibilityRole="button" accessibilityLabel={t(`和${buddy}击掌`, `High five ${buddy}`)} onPress={() => {
         sound.play(greeting(wave.count));
         setWave(previous => ({count:previous.count+1,afterFeedback:feedback?.id ?? 0}));
       }}>
@@ -95,23 +102,23 @@ export function CompanionPanel({ data, saveBook, onMute, experience, feedback, r
       </View>
       <View style={{flex:1,maxWidth:340,gap:mini?3:9}}>
         <View style={{backgroundColor:'white',borderRadius:19,borderBottomLeftRadius:4,paddingHorizontal:mini?8:14,paddingVertical:mini?4:10}}>
-          <Txt size={mini?13:17} weight="800" color={theme.purpleDark}>{getCompanionName(experience)}陪着你</Txt>
+          <Txt size={mini?13:17} weight="800" color={theme.purpleDark}>{t(`${buddy}陪着你`, buddy)}</Txt>
           <Txt size={mini?11:14} accessibilityLiveRegion="polite">{soundError || message}</Txt>
         </View>
         <View style={[common.row,{gap:narrow?4:6,flexWrap:width<360?'wrap':'nowrap'}]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="贴纸本" onPress={()=>{ sound.play('stamp'); setAlbum(true); }} style={[styles.customize,{backgroundColor:'#ffdf76',flexGrow:1.4,paddingHorizontal:5}]}>
-            <Txt size={mini?11:13} weight="800" color="#654020">贴纸本</Txt>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('贴纸本', 'Stickers')} onPress={()=>{ sound.play('stamp'); setAlbum(true); }} style={[styles.customize,{backgroundColor:'#ffdf76',flexGrow:1.4,paddingHorizontal:5}]}>
+            <Txt numberOfLines={1} size={mini?11:12} weight="800" color="#654020">{t('贴纸本', 'Stickers')}</Txt>
             {packs>0 && <View style={{position:'absolute',right:-3,top:-7,borderRadius:12,backgroundColor:'#ca284e',minWidth:19,alignItems:'center',paddingHorizontal:4}}>
               <Txt size={11} weight="800" color="white">{packs>99?'99+':packs}</Txt>
             </View>}
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="装扮我的小世界" onPress={onCustomize} style={[styles.customize,{flexGrow:1}]}>
-            <Txt size={mini?11:13} weight="700" color={theme.purpleDark}>装扮</Txt>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('装扮我的小世界', 'Customize my world')} onPress={onCustomize} style={[styles.customize,{flexGrow:1}]}>
+            <Txt numberOfLines={1} size={mini?11:12} weight="700" color={theme.purpleDark}>{t('装扮', 'Dress Up')}</Txt>
           </Pressable>
-          <View style={styles.customize}><IconButton icon={muted?'volume-x':'volume-2'} label={muted?'开启音效':'关闭音效'} color={theme.purpleDark} onPress={()=>{
+          <View style={styles.customize}><IconButton icon={muted?'volume-x':'volume-2'} label={muted?t('开启音效', 'Turn sound on'):t('关闭音效', 'Turn sound off')} color={theme.purpleDark} onPress={()=>{
             onMute(!muted);
           }}/></View>
-          <Pressable accessibilityRole="button" accessibilityLabel="试听音效" disabled={muted}
+          <Pressable accessibilityRole="button" accessibilityLabel={t('试听音效', 'Test sound')} disabled={muted}
             style={[styles.customize,{opacity:muted?.55:1}]} onPress={()=>{
               const samples = ['chirp','combo4','jar','purr','victory','cheer'] as const;
               sound.play(samples[preview.current++ % samples.length]);
@@ -119,16 +126,16 @@ export function CompanionPanel({ data, saveBook, onMute, experience, feedback, r
               clearTimeout(previewTimer.current);
               previewTimer.current = setTimeout(() => setPreviewing(false), 850);
             }}>
-            <Txt size={12} weight="700" color={theme.purpleDark}>{previewing && !muted && !soundError ? '♫ 试听中' : '试听'}</Txt>
+            <Txt size={12} weight="700" color={theme.purpleDark}>{previewing && !muted && !soundError ? t('♫ 试听中', '♫ On') : t('试听', 'Test')}</Txt>
           </Pressable>
         </View>
-        {Platform.OS === 'web' && !mini && <Txt size={11} color={theme.muted}>听不到？请检查标签页静音和设备媒体音量。</Txt>}
+        {Platform.OS === 'web' && !mini && <Txt size={11} color={theme.muted}>{t('听不到？请检查标签页静音和设备媒体音量。', 'No sound? Check tab and device volume.')}</Txt>}
       </View>
     </View>
-    <Pressable accessibilityRole="button" accessibilityLabel="查看心愿进度" onPress={onRewards} style={[common.between,{paddingHorizontal:mini?8:18,minHeight:44,flexWrap:'wrap'}]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('查看心愿进度', 'View wish progress')} onPress={onRewards} style={[common.between,{paddingHorizontal:mini?8:18,minHeight:44,flexWrap:'wrap'}]}>
       <View style={common.row}><Collectible kind={experience.collection} size={25}/><Txt weight="800" color={item.color}> × {progress.balance}</Txt></View>
-      <Txt size={mini?11:14} weight="700" color="#a44d28">🔥 连续 {progress.streak} 天</Txt>
-      <Txt size={mini?11:13} weight="700" color={theme.purpleDark}>{remaining===undefined?'选个心愿':remaining>0?`心愿还差 ${remaining} ${item.unit}`:'心愿达成啦'} ›</Txt>
+      <Txt size={mini?11:14} weight="700" color="#a44d28">🔥 {t(`连续 ${progress.streak} 天`, progress.streak ? `${progress.streak}-day streak` : 'Start a streak')}</Txt>
+      <Txt size={mini?11:13} weight="700" color={theme.purpleDark}>{remaining===undefined?t('选个心愿', 'Pick a wish'):remaining>0?t(`心愿还差 ${remaining} ${item.unit}`, `${remaining} to go`):t('心愿达成啦', 'Wish ready!')} ›</Txt>
     </Pressable>
     {album && <StickerAlbum data={data} save={saveBook} reduced={reduced} close={() => setAlbum(false)}/>}
   </View>;
@@ -139,7 +146,9 @@ export function DailyHarvest({ feedback, experience, balance, reduced, onClose }
 }) {
   const [flight] = useState(() => new Animated.Value(0));
   const item = collections[experience.collection];
-  const announcement = `今天的小约定完成啦！+1 ${item.unit}${item.name}，已收入${item.container}`;
+  const title = t('今天的小约定完成啦！', 'All done for today!');
+  const reward = t(`+1 ${item.unit}${item.name}，已收入${item.container}`, `+1 ${item.shortName.toLowerCase()} in your ${item.container}`);
+  const announcement = title + t('', ' ') + reward;
   const close = useRef(onClose);
   useEffect(() => {
     if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(announcement);
@@ -162,10 +171,10 @@ export function DailyHarvest({ feedback, experience, balance, reduced, onClose }
     <View pointerEvents="none" style={[styles.harvestCard, { backgroundColor: item.bg, borderColor: item.line }]}>
       <View style={[common.row, { paddingRight: 32, gap: 9 }]}>
         {experience.collection==='star'?<StarBuddy size={60} happy/>:<CompanionArt kind={experience.collection} size={54} />}
-        <View style={{ flex: 1 }}><Txt size={15} weight="800" color={item.color}>今天的小约定完成啦！</Txt><Txt size={12} color={item.color} accessibilityLiveRegion="polite">+1 {item.unit}{item.name}，已收入{item.container}</Txt></View>
+        <View style={{ flex: 1 }}><Txt size={15} weight="800" color={item.color}>{title}</Txt><Txt size={12} color={item.color} accessibilityLiveRegion="polite">{reward}</Txt></View>
       </View>
       <View style={{ height: 66, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 }}>
-        <Txt size={11} color={item.color}>每一步努力，都算数。</Txt>
+        <Txt size={11} color={item.color}>{t('每一步努力，都算数。', 'Every step counts.')}</Txt>
         <CollectionScene kind={experience.collection} balance={balance} size={100} />
         {!reduced && <Animated.View testID="harvest-flight" style={{ position: 'absolute', right: 56, top: 20, opacity: flight.interpolate({ inputRange: [0, 0.8, 1], outputRange: [1, 1, 0] }), transform: [
           { translateX: flight.interpolate({ inputRange: [0, 1], outputRange: [-140, 0] }) },
@@ -176,7 +185,7 @@ export function DailyHarvest({ feedback, experience, balance, reduced, onClose }
       </View>
     </View>
     {!reduced && <Burst/>}
-    <View style={styles.dismiss}><IconButton icon="x" label="收起收获庆祝" onPress={onClose} color={item.color} /></View>
+    <View style={styles.dismiss}><IconButton icon="x" label={t('收起收获庆祝', 'Dismiss celebration')} onPress={onClose} color={item.color} /></View>
     </View>
   </View>;
 }

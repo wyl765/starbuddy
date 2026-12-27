@@ -9,6 +9,7 @@ import type { AppData } from '../src/types';
 import { stickers } from '../src/stickers';
 
 const key = '@little-stars/data/v1';
+test.use({ locale: 'zh-CN' });
 const errors: string[] = [];
 test.beforeEach(({ context }) => {
   errors.length = 0;
@@ -728,7 +729,8 @@ test('手机同日多笔奖励、逐笔撤销与重载', async ({ page }) => {
   await page.getByLabel('数量（1–99 颗）').fill('100');
   await expect(button('确认奖励')).toBeDisabled();
   await page.getByLabel('数量（1–99 颗）').fill('11');
-  await button('＋').click();
+  await expect(button('增加奖励数量')).toHaveText('＋');
+  await button('增加奖励数量').click();
   await button('专注认真').click();
   await button('奖励 12 颗星星').click();
   await expect(page.getByText('+12 颗 · 专注认真')).toBeVisible();

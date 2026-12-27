@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { getProgress, hasFutureRecords, reconcile } from './engine';
 import { emptyBook } from './stickers';
 import type { AppData, ChildProfile, FamilyData, StoredData } from './types';
@@ -9,7 +10,7 @@ export function toChild(data: AppData, id: string): ChildProfile {
 
 export function childData(family: FamilyData, id = family.activeChildId): AppData {
   const child = family.children.find(c => c.id === id);
-  if (!child) throw new Error('孩子档案不存在，请重新读取。');
+  if (!child) throw new Error(t('孩子档案不存在，请重新读取。', 'Profile not found. Reload your records.'));
   const { id: childId, ...profile } = child;
   return {
     schemaVersion: 1, ...profile,
@@ -35,7 +36,7 @@ export function migrate(data: StoredData, muted = false): FamilyData {
       JSON.stringify(restored.days) !== JSON.stringify(data.days) ||
       JSON.stringify(restored.rewards) !== JSON.stringify(data.rewards) ||
       JSON.stringify(restored.redemptions) !== JSON.stringify(data.redemptions)) {
-    throw new Error('迁移后账本与原记录不一致，已停止保存。');
+    throw new Error(t('迁移后账本与原记录不一致，已停止保存。', 'The balances didn’t match after the update. Nothing was saved.'));
   }
   return family;
 }

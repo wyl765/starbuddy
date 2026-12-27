@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { t } from '../i18n';
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { createId } from '../engine';
 import { rewardMeta, theme } from '../theme';
@@ -64,7 +65,7 @@ function RewardForm({ reward, collection, onSave, onClose }: Props) {
     } catch (error) {
       setMessage(error instanceof Error && error.message.trim()
         ? error.message
-        : '暂时没能保存，请再试一次。你的填写内容还在。');
+        : t('暂时没能保存，请再试一次。你的填写内容还在。', 'Couldn’t save. Your entries are still here. Try again.'));
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -75,15 +76,15 @@ function RewardForm({ reward, collection, onSave, onClose }: Props) {
     if (savingRef.current) return;
     const nextErrors: Errors = {};
     const stars = Number(cost.trim());
-    if (!title.trim()) nextErrors.title = '请写下一个孩子期待的小心愿。';
-    else if (title.trim().length > 30) nextErrors.title = '心愿名称最多 30 个字。';
-    if (note.length > 100) nextErrors.note = '心愿说明最多 100 个字。';
+    if (!title.trim()) nextErrors.title = t('请写下一个孩子期待的小心愿。', 'Enter a wish your child looks forward to.');
+    else if (title.trim().length > 30) nextErrors.title = t('心愿名称最多 30 个字。', 'Use up to 30 characters for the wish name.');
+    if (note.length > 100) nextErrors.note = t('心愿说明最多 100 个字。', 'Use up to 100 characters for the wish note.');
     if (!/^\d+$/.test(cost.trim()) || !Number.isInteger(stars) || stars < 1 || stars > 999) {
-      nextErrors.cost = '请输入 1～999 的整数。';
+      nextErrors.cost = t('请输入 1～999 的整数。', 'Enter a whole number from 1 to 999.');
     }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
-      setMessage('还有几处需要调整，请查看表单中的提示。');
+      setMessage(t('还有几处需要调整，请查看表单中的提示。', 'Check the highlighted fields.'));
       return;
     }
     newId.current ??= reward?.id ?? createId();
@@ -104,17 +105,17 @@ function RewardForm({ reward, collection, onSave, onClose }: Props) {
           <View style={styles.heading}>
             <View style={[styles.heroIcon, { backgroundColor: meta.bg }]}><Txt size={28}>💌</Txt></View>
             <View style={styles.headingText}>
-              <Txt size={18} weight="800">把这个心愿收起来？</Txt>
-              <Txt size={13} color={theme.muted} style={styles.subtitle}>心愿可以换，已经兑现的快乐会留下。</Txt>
+              <Txt size={18} weight="800">{t('把这个心愿收起来？', 'Archive this wish?')}</Txt>
+              <Txt size={13} color={theme.muted} style={styles.subtitle}>{t('心愿可以换，已经兑现的快乐会留下。', 'Wishes change. Past rewards stay.')}</Txt>
             </View>
           </View>
           <View style={styles.archiveCard}>
             <Txt size={17} weight="700">{reward.title}</Txt>
             <Txt size={14} color={theme.muted} style={styles.bodyText}>
-              归档后，这个心愿不再出现在可兑换列表中。以前的兑换记录和{collectible.name}收支都会保留，不会自动退还已兑换的{collectible.name}。
+              {t(`归档后，这个心愿不再出现在可兑换列表中。以前的兑换记录和${collectible.name}收支都会保留，不会自动退还已兑换的${collectible.name}。`, `This wish will no longer be available to redeem. Past redemptions and transactions stay in your history. Spent ${collectible.name} won’t be refunded automatically.`)}
             </Txt>
             <Txt size={12} color={theme.muted} style={styles.bodyText}>
-              这次只进行归档，不会保存尚未提交的编辑内容。
+              {t('这次只进行归档，不会保存尚未提交的编辑内容。', 'Archiving won’t save your latest edits.')}
             </Txt>
           </View>
         </View>
@@ -123,24 +124,24 @@ function RewardForm({ reward, collection, onSave, onClose }: Props) {
             <View style={styles.preview}>
               <View style={[styles.previewIcon, { backgroundColor: meta.bg }]}><Txt size={31}>{meta.emoji}</Txt></View>
               <View style={styles.previewText}>
-                <Txt size={11} weight="700" color={theme.muted}>孩子的心愿卡</Txt>
-                <Txt size={17} weight="800" style={styles.previewTitle}>{title.trim() || '一个值得期待的小心愿'}</Txt>
+                <Txt size={11} weight="700" color={theme.muted}>{t('孩子的心愿卡', 'Wish card')}</Txt>
+                <Txt size={17} weight="800" style={styles.previewTitle}>{title.trim() || t('一个值得期待的小心愿', 'Something to look forward to')}</Txt>
                 {note.trim() ? <Txt size={12} color={theme.muted} style={styles.previewNote}>{note.trim()}</Txt> : null}
-                <View style={styles.starBadge}><Txt size={13} weight="700" color={theme.purpleDark}>{collectible.symbol}  {previewCost ?? '—'} {collectible.unit}{collectible.name}</Txt></View>
+                <View style={styles.starBadge}><Txt size={13} weight="700" color={theme.purpleDark}>{collectible.symbol}  {previewCost ?? '—'} {collectible.unit}{previewCost === 1 ? t(collectible.name, collectible.shortName.toLowerCase()) : collectible.name}</Txt></View>
               </View>
             </View>
 
             <View style={styles.fieldGroup}>
-              <Field label="心愿名称" value={title} onChangeText={value => updateField('title', value)} placeholder="例如：和爸爸妈妈去一次动物园" maxLength={30} />
+              <Field label={t('心愿名称', 'Wish name')} value={title} onChangeText={value => updateField('title', value)} placeholder={t('例如：和爸爸妈妈去一次动物园', 'A family trip to the zoo')} maxLength={30} />
               <InlineError message={errors.title} />
             </View>
             <View style={styles.fieldGroup}>
-              <Field label="心愿说明（选填）" value={note} onChangeText={value => updateField('note', value)} placeholder="例如：选一个晴朗的周末，一起出发" maxLength={100} />
+              <Field label={t('心愿说明（选填）', 'Note (optional)')} value={note} onChangeText={value => updateField('note', value)} placeholder={t('例如：选一个晴朗的周末，一起出发', 'Pick a sunny weekend to go together')} maxLength={100} />
               <InlineError message={errors.note} />
             </View>
 
             <View style={styles.section}>
-              <Txt size={14} weight="700">选一个小图标</Txt>
+              <Txt size={14} weight="700">{t('选一个小图标', 'Choose an icon')}</Txt>
               <View style={styles.iconGrid}>
                 {ICONS.map(value => {
                   const item = rewardMeta[value];
@@ -150,7 +151,7 @@ function RewardForm({ reward, collection, onSave, onClose }: Props) {
                       key={value}
                       disabled={saving}
                       accessibilityRole="radio"
-                      accessibilityLabel={`${item.label}图标`}
+                      accessibilityLabel={t(`${item.label}图标`, `${item.label} icon`)}
                       accessibilityState={{ checked: selected, disabled: saving }}
                       onPress={() => { if (!savingRef.current) setIcon(value); }}
                       style={({ pressed }) => [styles.iconOption, { backgroundColor: item.bg }, selected && styles.iconSelected, pressed && styles.pressed]}
@@ -165,17 +166,17 @@ function RewardForm({ reward, collection, onSave, onClose }: Props) {
             </View>
 
             <View style={styles.fieldGroup}>
-              <Field label={`兑换需要的${collectible.name}`} value={cost} onChangeText={value => updateField('cost', value)} placeholder="1～999" keyboardType="number-pad" />
+              <Field label={t(`兑换需要的${collectible.name}`, `Cost in ${collectible.name}`)} value={cost} onChangeText={value => updateField('cost', value)} placeholder={t('1～999', '1–999')} keyboardType="number-pad" />
               <InlineError message={errors.cost} />
-              <Txt size={12} color={theme.muted}>一起商量一个够得着的小目标，比昂贵的奖励更重要。</Txt>
+              <Txt size={12} color={theme.muted}>{t('一起商量一个够得着的小目标，比昂贵的奖励更重要。', 'Choose a goal your child can reach. Rewards don’t need to be expensive.')}</Txt>
             </View>
 
             <View style={styles.notice}>
               <Txt size={19}>✨</Txt>
               <View style={styles.noticeText}>
-                <Txt size={13} weight="700" color={theme.purpleDark}>陪伴，也是一份好奖励</Txt>
+                <Txt size={13} weight="700" color={theme.purpleDark}>{t('陪伴，也是一份好奖励', 'Time together is a reward, too')}</Txt>
                 <Txt size={12} color={theme.muted} style={styles.bodyText}>
-                  一次亲子野餐、一个睡前故事，都可以成为心愿。保存心愿不会{collectible.deduct}，兑换时才会扣除。
+                  {t(`一次亲子野餐、一个睡前故事，都可以成为心愿。保存心愿不会${collectible.deduct}，兑换时才会扣除。`, `Try a family picnic or a bedtime story. You only spend ${collectible.name} when you redeem a wish, not when you save it.`)}
                 </Txt>
               </View>
             </View>
@@ -184,11 +185,11 @@ function RewardForm({ reward, collection, onSave, onClose }: Props) {
               <View style={styles.section}>
                 <Txt size={12} color={theme.muted}>
                   {reward.archived
-                    ? '心愿已归档，兑换记录仍保留。恢复会重新启用已保存的心愿，不包含未保存的编辑。'
-                    : '修改只影响之后的兑换，已经发生的兑换记录保持不变。'}
+                    ? t('心愿已归档，兑换记录仍保留。恢复会重新启用已保存的心愿，不包含未保存的编辑。', 'Archived. Past redemptions are safe. Restoring uses the last saved version, not your unsaved edits.')
+                    : t('修改只影响之后的兑换，已经发生的兑换记录保持不变。', 'Changes apply to future redemptions only. Past redemptions stay the same.')}
                 </Txt>
                 <Button
-                  label={reward.archived ? '恢复心愿' : '归档这个心愿'}
+                  label={reward.archived ? t('恢复心愿', 'Restore wish') : t('归档这个心愿', 'Archive wish')}
                   variant={reward.archived ? 'secondary' : 'ghost'}
                   icon={reward.archived ? 'rotate-ccw' : 'archive'}
                   disabled={saving}
@@ -211,9 +212,9 @@ function RewardForm({ reward, collection, onSave, onClose }: Props) {
 
       {message && <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorBanner}><Txt size={13} color={theme.red}>{message}</Txt></View>}
       <View style={styles.footer}>
-        <Button label={confirmArchive ? '继续编辑' : '取消'} variant="ghost" disabled={saving} onPress={cancel} style={styles.cancelButton} />
+        <Button label={confirmArchive ? t('继续编辑', 'Keep editing') : t('取消', 'Cancel')} variant="ghost" disabled={saving} onPress={cancel} style={styles.cancelButton} />
         <Button
-          label={saving ? (confirmArchive ? '归档中…' : '保存中…') : confirmArchive ? '确认归档' : '保存'}
+          label={saving ? (confirmArchive ? t('归档中…', 'Archiving…') : t('保存中…', 'Saving…')) : confirmArchive ? t('确认归档', 'Archive') : t('保存', 'Save')}
           variant={confirmArchive ? 'danger' : 'primary'}
           icon={confirmArchive ? 'archive' : 'check'}
           disabled={saving}

@@ -1,4 +1,5 @@
 import React, { type ComponentProps, type ReactNode } from 'react';
+import { t } from '../i18n';
 import { sound } from '../chime';
 import {
   ActivityIndicator,
@@ -36,8 +37,9 @@ export function Icon({ name, size = 20, color = theme.muted }: { name: IconName;
   return <Feather name={name} size={size} color={color} />;
 }
 
-export function Button({ label, onPress, variant = 'primary', disabled, icon, style }: {
+export function Button({ label, accessibilityLabel = label, onPress, variant = 'primary', disabled, icon, style }: {
   label: string;
+  accessibilityLabel?: string;
   onPress: () => void;
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   disabled?: boolean;
@@ -48,7 +50,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, icon, st
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={() => { sound.play('tap'); onPress(); }}
@@ -59,7 +61,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, icon, st
       }, style]}
     >
       {icon && <Icon name={icon} size={17} color={color} />}
-      <Txt color={color} weight="600" size={14}>{label}</Txt>
+      <Txt color={color} weight="600" size={14} style={{ flexShrink: 1, textAlign: 'center' }}>{label}</Txt>
     </Pressable>
   );
 }
@@ -133,11 +135,11 @@ export function Sheet({ title, subtitle, children, onClose, wide, reducedMotion 
   const saving = React.useContext(SavingContext);
   return <Modal transparent animationType={reducedMotion ? 'none' : 'fade'} visible onRequestClose={() => { if (!saving) onClose(); }}>
     <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
-      <Pressable accessibilityLabel="关闭弹窗" disabled={saving} onPress={onClose} style={StyleSheet.absoluteFill} />
+      <Pressable accessibilityLabel={t('关闭弹窗', 'Close dialog')} disabled={saving} onPress={onClose} style={StyleSheet.absoluteFill} />
       <View accessibilityViewIsModal style={[styles.sheet, { maxWidth: wide ? 740 : 520 }]}>
         <View style={styles.sheetHeader}>
           <View style={{ flex: 1 }}><Txt size={21} weight="800">{title}</Txt>{subtitle && <Txt size={12} color={theme.muted} style={{ marginTop: 4 }}>{subtitle}</Txt>}</View>
-          <IconButton icon="x" label="关闭" disabled={saving} onPress={onClose} />
+          <IconButton icon="x" label={t('关闭', 'Close')} disabled={saving} onPress={onClose} />
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 26, paddingTop: 4 }} showsVerticalScrollIndicator={false}>
           {children}
@@ -156,7 +158,7 @@ export function EmptyState({ emoji, title, description, children }: { emoji: str
   </View>;
 }
 
-export function Loading({ label = '正在打开你的成长小世界…' }: { label?: string }) {
+export function Loading({ label = t('正在打开你的成长小世界…', 'Opening your world…') }: { label?: string }) {
   return <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 20, backgroundColor: theme.bg }}>
     <Txt size={48}>🌟</Txt><ActivityIndicator color={theme.purple} /><Txt color={theme.muted}>{label}</Txt>
   </View>;

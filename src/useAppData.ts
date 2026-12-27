@@ -1,3 +1,4 @@
+import { setLanguage, t } from './i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { getToday } from './engine';
@@ -28,6 +29,7 @@ export function useAppData() {
   }, []);
 
   const publish = useCallback((snapshot: Snapshot, error = '') => {
+    setLanguage(snapshot.data?.settings.language);
     current.current = snapshot;
     if (snapshot.data && sound.isMuted() !== snapshot.data.settings.muted) void sound.mute(snapshot.data.settings.muted);
     setLoaded(snapshot);
@@ -77,7 +79,7 @@ export function useAppData() {
   const activeId = family?.activeChildId;
   const updateFamily = useCallback((mutate: (data: FamilyData) => FamilyData) => write(() => {
     const snapshot = current.current;
-    if (!snapshot?.data) throw new Error('记录尚未加载，请稍后重试。');
+    if (!snapshot?.data) throw new Error(t('记录尚未加载，请稍后重试。', 'Records are still loading. Try again shortly.'));
     if (snapshot.data.activeChildId !== activeId) throw new StorageConflict();
     assertWritable(snapshot.data, snapshot.raw);
     return saveData(mutate(reconcileFamily(snapshot.data)), snapshot.raw);
@@ -98,7 +100,7 @@ export function useAppData() {
       await read('conflict');
     }
   }).catch((e: unknown) => {
-    setError(e instanceof Error ? e.message : '无法读取本地记录，请检查设备存储空间。');
+    setError(e instanceof Error ? e.message : t('无法读取本地记录，请检查设备存储空间。', 'Couldn’t read your records. Check device storage.'));
   }), [enqueue, read]);
 
   const load = useCallback(async () => {
@@ -126,13 +128,19 @@ export function useAppData() {
       const date = getToday();
       setToday(date);
       const value = current.current?.data;
+      if (value) setLanguage(value.settings.language);
       if (value && value.children.some(c => !c.days[date]) && !storageStatus(value, current.current?.raw ?? null, date).readOnly) {
-        void commit((value) => value).catch((e: unknown) => setError(e instanceof Error ? e.message : '跨日保存失败，请重试。'));
+        void commit((value) => value).catch((e: unknown) => setError(e instanceof Error ? e.message : t('跨日保存失败，请重试。', 'Couldn’t save the new day. Try again.')));
       }
     };
     const timer = setInterval(refresh, 30_000);
     const listener = AppState.addEventListener('change', (state) => { if (state === 'active') refresh(); });
-    return () => { clearInterval(timer); listener.remove(); };
+    if (typeof window !== 'undefined') window.addEventListener?.('languagechange', refresh);
+    return () => {
+      clearInterval(timer);
+      listener.remove();
+      if (typeof window !== 'undefined') window.removeEventListener?.('languagechange', refresh);
+    };
   }, [commit]);
   const status = useMemo(() => loaded?.data ? storageStatus(loaded.data, loaded.raw, today)
     : { readOnly: false, capacityWarning: null }, [loaded, today]);

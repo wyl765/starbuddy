@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { t } from '../i18n';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { theme } from '../theme';
 import { Icon, Txt } from './ui';
@@ -28,7 +29,7 @@ export default function PinInput({ label, value, onChangeText, disabled, onSubmi
       <TextInput
         testID={`field-${label}`}
         accessibilityLabel={label}
-        accessibilityHint="输入 4 位数字密码，内容会隐藏。"
+        accessibilityHint={t('输入 4 位数字密码，内容会隐藏。', 'Enter a 4-digit PIN. Digits are hidden.')}
         value={value}
         onChangeText={(text) => onChangeText(text.replace(/[^0-9]/g, '').slice(0, 4))}
         onFocus={() => setFocused(true)}
@@ -50,7 +51,7 @@ export default function PinInput({ label, value, onChangeText, disabled, onSubmi
         style={[StyleSheet.absoluteFill, styles.input]}
       />
     </View>
-    <Txt size={11} color={theme.muted}>4 位数字 · 已输入 {value.length} 位</Txt>
+    <Txt size={11} color={theme.muted}>{t(`4 位数字 · 已输入 ${value.length} 位`, `${value.length} of 4 digits entered`)}</Txt>
   </View>;
 }
 

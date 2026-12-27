@@ -1,8 +1,9 @@
 import React from 'react';
+import { t } from '../i18n';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 
 export function StarScene({ size = 250 }: { size?: number }) {
-  return <Svg width={size} height={size * 0.8} viewBox="0 0 300 240" accessibilityLabel="一颗微笑的小星星坐在云朵上">
+  return <Svg width={size} height={size * 0.8} viewBox="0 0 300 240" accessibilityLabel={t('一颗微笑的小星星坐在云朵上', 'A smiling little star sitting on a cloud')}>
     <Ellipse cx="151" cy="210" rx="100" ry="12" fill="#D9D0F5" opacity=".45" />
     <Circle cx="156" cy="113" r="85" fill="#E4DDF8" opacity=".65" />
     <Circle cx="156" cy="113" r="67" fill="#EEE8FD" opacity=".75" />

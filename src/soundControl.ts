@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { Sound } from './soundBank';
 
 const notes = ['combo1','combo2','combo3','combo4','combo5','combo6','combo7','combo8'] as const;
@@ -27,7 +28,7 @@ export function soundControl(storage: {
     muted = value === 'yes';
     if (muted) player.stop();
     update();
-  }, () => update('声音设置未能读取'));
+  }, () => update(t('声音设置未能读取', 'Couldn’t load sound settings.')));
   let pending = ready;
   return {
     ready,
@@ -38,7 +39,7 @@ export function soundControl(storage: {
     isMuted: () => muted,
     error: () => error,
     unlock(enabling = false) {
-      if (!muted || enabling) void player.unlock?.().catch(() => update('请点试听重新启用音效'));
+      if (!muted || enabling) void player.unlock?.().catch(() => update(t('请点试听重新启用音效', 'Tap Test to turn sound back on.')));
     },
     mute(value: boolean) {
       changed = true;
@@ -47,18 +48,18 @@ export function soundControl(storage: {
       if (value) player.stop();
       update();
       pending = pending.then(() => storage.setItem(key, value ? 'yes' : 'no'))
-        .catch(() => update('声音设置未能保存'));
+        .catch(() => update(t('声音设置未能保存', 'Couldn’t save sound settings.')));
       return pending;
     },
     play(sound: Sound) {
       if (muted) return;
       const id = ++attempt;
       return player.play(sound).then(() => {
-        if (id === attempt && error.startsWith('播放')) update();
+        if (id === attempt && error.startsWith(t('播放', 'Playback'))) update();
       }, reason => {
-        if (id === attempt) update(!web ? '播放失败，请检查设备媒体音量和音频输出，再点试听。' : reason?.name === 'NotAllowedError'
-          ? '播放被浏览器阻止，请允许此网站播放声音后再点试听。'
-          : '播放失败，请检查媒体音量和网站声音权限，再点试听。');
+        if (id === attempt) update(!web ? t('播放失败，请检查设备媒体音量和音频输出，再点试听。', 'Playback failed. Check your volume and audio output, then tap Test.') : reason?.name === 'NotAllowedError'
+          ? t('播放被浏览器阻止，请允许此网站播放声音后再点试听。', 'Playback blocked. Allow sound for this site, then tap Test.')
+          : t('播放失败，请检查媒体音量和网站声音权限，再点试听。', 'Playback failed. Check your volume and site permissions, then tap Test.'));
       });
     },
   };
