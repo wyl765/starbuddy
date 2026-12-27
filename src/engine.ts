@@ -1,8 +1,8 @@
-import type { AppData, DayRecord, DaySummary, DayTask, LedgerEntry, Progress, Reward, Task } from './types';
+import type { AppData, DayRecord, DaySummary, DayTask, LedgerEntry, Progress, Redemption, Reward, Task } from './types';
 import { getCollection } from './collections';
 
 import { drawSticker, emptyBook } from './stickers';
-const DAY_LIMIT = 7_320;
+import { byteLength, historyCutoff, MAX_HISTORY_DAYS } from './storageLimits';
 
 export function getToday(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -54,18 +54,55 @@ export function createInitialData(childName: string, today = getToday()): AppDat
 export function hasFutureRecords(data: AppData, today = getToday()): boolean {
   return data.startedOn > today || Object.keys(data.days).some((date) => date > today);
 }
+function newDay(data: AppData, date: string, tasks: DayTask[]): DayRecord {
+  return { date, tasks, completedIds: [], excusedIds: [], restReason: null, bonusReason: null, penaltyRule: { ...data.settings.penalty } };
+}
+
+/** Project missing snapshots without allocating years of copies of each task. */
+export function missingDayBytes(data: AppData, today: string, budget: number) {
+  if (data.startedOn < historyCutoff(today)) return Infinity;
+  const count = Object.keys(data.days).length;
+  if (count === (Date.parse(today) - Date.parse(data.startedOn)) / 86_400_000 + 1) return 0;
+  const sizes = new Map<number, number>();
+  let bytes = count ? 0 : -1;
+  for (let date = data.startedOn; date <= today; date = addDays(date, 1)) {
+    if (!data.days[date]) {
+      const weekday = parseDate(date).getDay();
+      let size = sizes.get(weekday);
+      if (size === undefined) {
+        size = byteLength(JSON.stringify({ [date]: newDay(data, date, plannedTasks(data, date)) })) - 1;
+        sizes.set(weekday, size);
+      }
+      bytes += size;
+      if (bytes > budget) return bytes;
+    }
+    if (date === today) break;
+  }
+  return Math.max(0, bytes);
+}
+
 export function reconcile(data: AppData, today = getToday()): AppData {
+  return fillDays(data, today);
+}
+
+function fillDays(data: AppData, today: string, ledgerDates?: string[]): AppData {
   parseDate(data.startedOn); parseDate(today);
   if (hasFutureRecords(data, today)) throw new Error('设备日期早于已有记录，请检查系统日期后重试。');
+  const ledgerTasks = ledgerDates && new Map<number, DayTask[]>();
   let date = data.startedOn;
   let days = data.days;
   let count = 0;
   while (date <= today) {
-    if (++count > DAY_LIMIT) throw new Error('记录时间跨度过大，请检查设备日期。');
+    if (++count > MAX_HISTORY_DAYS) throw new Error('记录时间跨度过大，请检查设备日期。');
+    ledgerDates?.push(date);
     if (!days[date]) {
       if (days === data.days) days = { ...days };
-      days[date] = { date, tasks: plannedTasks(data, date), completedIds: [], excusedIds: [], restReason: null, bonusReason: null, penaltyRule: { ...data.settings.penalty } };
+      const weekday = parseDate(date).getDay();
+      const tasks = ledgerTasks?.get(weekday) ?? plannedTasks(data, date);
+      ledgerTasks?.set(weekday, tasks);
+      days[date] = newDay(data, date, tasks);
     }
+    if (date === today) break;
     date = addDays(date, 1);
   }
   return days === data.days ? data : { ...data, days };
@@ -123,16 +160,37 @@ export function toggleSticker(data: AppData, id: string) {
   return { ...data, stickerBook: { ...book, equippedIds } };
 }
 
+function indexTransactions(redemptions: Redemption[]) {
+  const purchases = new Map<string, Redemption[]>();
+  const refunds = new Map<string, Redemption[]>();
+  function append(index: Map<string, Redemption[]>, date: string, item: Redemption) {
+    const group = index.get(date);
+    if (group) group.push(item);
+    else index.set(date, [item]);
+  }
+  for (const item of redemptions) {
+    append(purchases, item.date, item);
+    if (item.refunded) append(refunds, item.refundedOn ?? item.date, item);
+  }
+  // The ledger appends transactions in purchase order, including same-millisecond taps.
+  return { purchases, refunds };
+}
+
 export function getProgress(input: AppData, today = getToday()): Progress {
   // During a clock rollback, display the ledger as of its last recorded day.
   if (hasFutureRecords(input, today)) today = Object.keys(input.days).reduce((last, d) => d > last ? d : last, input.startedOn);
-  const data = reconcile(input, today);
+  // Archives must not invent decades of penalties or allocate unbounded missing days.
+  const archive = input.startedOn < historyCutoff(today);
+  const dates: string[] = [];
+  const data = archive ? input : fillDays(input, today, dates);
   const entries: LedgerEntry[] = [];
+  const { purchases, refunds } = indexTransactions(data.redemptions);
   let balance = 0, totalEarned = 0, totalSpent = 0, totalPenalties = 0, completedDays = 0, streak = 0, missed = 0;
   let previousRule = '';
   const add = (entry: LedgerEntry) => { entries.push(entry); balance += entry.amount; };
-  for (const date of Object.keys(data.days).sort()) {
-    const day = data.days[date];
+  const timeline = archive ? Array.from(new Set([...Object.keys(data.days), ...purchases.keys(), ...refunds.keys()])).sort() : dates;
+  for (const date of timeline) {
+    const day = data.days[date] ?? newDay(data, date, []);
     const summary = summarizeDay(day, today);
     if (summary.baseStars) { add({ id: `daily:${date}`, date, kind: 'daily', title: '完成全部必做任务', amount: 1 }); totalEarned++; completedDays++; }
     if (summary.bonusStars) {
@@ -140,6 +198,15 @@ export function getProgress(input: AppData, today = getToday()): Progress {
         add({ id: `bonus:${date}:${bonus.id}`, date, kind: 'bonus', title: bonus.reason, amount: bonus.amount, bonus });
       }
       totalEarned += summary.bonusStars;
+    }
+    // A missed day settles only after all transactions accepted that day.
+    for (const redemption of purchases.get(date) ?? []) {
+      add({ id: `redemption:${redemption.id}`, date, kind: 'redemption', title: redemption.title, amount: -redemption.cost });
+      totalSpent += redemption.cost;
+    }
+    for (const redemption of refunds.get(date) ?? []) {
+      add({ id: `refund:${redemption.id}`, date, kind: 'refund', title: `撤销兑换：${redemption.title}`, amount: redemption.cost });
+      totalSpent -= redemption.cost;
     }
     if (summary.status === 'complete') streak++;
     else if (summary.status === 'missed') streak = 0;
@@ -153,19 +220,22 @@ export function getProgress(input: AppData, today = getToday()): Progress {
         if (amount > 0) { add({ id: `penalty:${date}`, date, kind: 'penalty', title: `连续 ${day.penaltyRule.afterDays} 个计划日未完成`, amount: -amount }); totalPenalties += amount; }
       }
     } else if (summary.status !== 'pending') missed = 0;
-    for (const redemption of data.redemptions.filter((r) => r.date === date).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))) {
-      add({ id: `redemption:${redemption.id}`, date, kind: 'redemption', title: redemption.title, amount: -redemption.cost });
-      totalSpent += redemption.cost;
-    }
-    for (const redemption of data.redemptions.filter((r) => r.refunded && (r.refundedOn ?? r.date) === date)) {
-      add({ id: `refund:${redemption.id}`, date, kind: 'refund', title: `撤销兑换：${redemption.title}`, amount: redemption.cost });
-      totalSpent -= redemption.cost;
-    }
   }
   return { balance, totalEarned, totalSpent, totalPenalties, completedDays, streak, entries };
 }
+export function firstUnfundedDate(data: AppData, progress: Progress): string | null {
+  // A refunded purchase may precede a corrected earning; only outstanding costs need funding.
+  const cancelled = new Set(data.redemptions.filter(r => r.refunded).map(r => `redemption:${r.id}`));
+  let balance = 0;
+  for (const entry of progress.entries) {
+    if (entry.kind === 'refund' || cancelled.has(entry.id)) continue;
+    balance += entry.amount;
+    if (balance < 0) return entry.date;
+  }
+  return null;
+}
 function safe(next: AppData, today: string): AppData {
-  if (getProgress(next, today).balance < 0) throw new Error(`这些${getCollection(next).name}已经兑换过礼物。请先在礼品屋撤销相关兑换，再修改记录。`);
+  if (firstUnfundedDate(next, getProgress(next, today))) throw new Error(`这些${getCollection(next).name}已经兑换过礼物。请先在礼品屋撤销相关兑换，再修改记录。`);
   return next;
 }
 function rememberDailyEarning(before: DayRecord, after: DayRecord, today: string): DayRecord {
@@ -248,9 +318,13 @@ export function saveTask(input: AppData, task: Task, today = getToday()): AppDat
   const next = { ...data, tasks };
   const day = data.days[today];
   const dayTasks = plannedTasks(next, today);
-  const templateIds = new Set(tasks.map(t => t.id));
-  dayTasks.push(...day.tasks.filter(t => !templateIds.has(t.id) && day.completedIds.includes(t.id)));
   const ids = new Set(dayTasks.map((t) => t.id));
+  for (const previous of day.tasks) {
+    if (!ids.has(previous.id) && day.completedIds.includes(previous.id)) {
+      dayTasks.push(previous);
+      ids.add(previous.id);
+    }
+  }
   return safe({ ...next, days: { ...data.days, [today]: rememberDailyEarning(day, { ...day, tasks: dayTasks, completedIds: day.completedIds.filter((id) => ids.has(id)), excusedIds: day.excusedIds.filter((id) => ids.has(id)) }, today) } }, today);
 }
 export function saveReward(data: AppData, reward: Reward): AppData {

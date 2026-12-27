@@ -14,7 +14,7 @@ import type { AppData, Bonus, Redemption, Reward, StoredData, Task } from './src
 import { childData, migrate } from './src/migration';
 import { ChildSwitcher } from './src/components/Family';
 import { useInstallButton } from './src/components/InstallButton';
-import { Button, Card, Icon, IconButton, Loading, Sheet, Txt, common, type IconName } from './src/components/ui';
+import { Button, Card, Icon, IconButton, Loading, SavingContext, Sheet, Txt, common, type IconName } from './src/components/ui';
 import { ConfirmForm, ParentGate, PinForm, ReasonForm } from './src/components/ActionForms';
 import TaskEditor from './src/components/TaskEditor';
 import RewardEditor from './src/components/RewardEditor';
@@ -44,12 +44,12 @@ const baseTabs: { id: Tab; label: string; icon: IconName; sub: string }[] = [
 ];
 
 export default function App() {
-  return <SafeAreaProvider><StarApp /></SafeAreaProvider>;
+  const store = useAppData();
+  return <SafeAreaProvider><SavingContext.Provider value={store.saving}><StarApp store={store} /></SavingContext.Provider></SafeAreaProvider>;
 }
 
-function StarApp() {
+function StarApp({ store }: { store: ReturnType<typeof useAppData> }) {
   useEffect(listenForSound, []);
-  const store = useAppData();
   const { data, family } = store;
   const [tab, setTab] = useState<Tab>('today');
   const [tourStep, setTourStep] = useState(0);
@@ -59,6 +59,8 @@ function StarApp() {
   const [parent, setParent] = useState(false);
   const [notice, setNotice] = useState<{ message: string; error: boolean } | null>(null);
   const [transferBusy, setTransferBusy] = useState(false);
+  const [viewChild, setViewChild] = useState<string | null>(null);
+  const pendingImport = useRef<(() => void) | null>(null);
   const [feedback, setFeedback] = useState<CompletionFeedback | null>(null);
   const feedbackGeneration = useRef(0);
   const taskPending = useRef(false);
@@ -78,18 +80,21 @@ function StarApp() {
   const close = () => setDialog(null);
   const lock = useCallback(() => {
     cancelFeedback();
+    afterUnlock.current = null;
     setParent(false); setDialog(null);
     setTab((t) => t === 'settings' ? 'today' : t);
     if (parentTimer.current) clearTimeout(parentTimer.current);
+    parentTimer.current = null;
   }, [cancelFeedback]);
   useEffect(() => {
     if (!store.syncEpoch && !store.readOnly) return;
     lock();
-    afterUnlock.current = null;
+    pendingImport.current = null;
     setReplaying(false);
     setTourStep(0);
   }, [store.syncEpoch, store.readOnly, lock]);
   const unlock = () => {
+    if (!afterUnlock.current) return;
     setParent(true); close();
     if (parentTimer.current) clearTimeout(parentTimer.current);
     parentTimer.current = setTimeout(lock, 5 * 60_000);
@@ -107,7 +112,14 @@ function StarApp() {
     if (next === 'settings') guard(change); else change();
   };
   useEffect(() => {
-    const listener = AppState.addEventListener('change', (state) => { if (state !== 'active') lock(); });
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') lock();
+      else {
+        const resume = pendingImport.current;
+        pendingImport.current = null;
+        resume?.();
+      }
+    });
     const hidden = () => { if (Platform.OS === 'web' && document.hidden) lock(); };
     if (Platform.OS === 'web') document.addEventListener('visibilitychange', hidden);
     return () => { listener.remove(); if (parentTimer.current) clearTimeout(parentTimer.current); if (Platform.OS === 'web') document.removeEventListener('visibilitychange', hidden); };
@@ -133,7 +145,19 @@ function StarApp() {
   const importFile = async () => {
     if (transferBusy) return;
     setTransferBusy(true);
-    try { const incoming = await pickBackup(); if (incoming) confirmImport(incoming); }
+    try {
+      const incoming = await pickBackup();
+      if (!incoming) return;
+      // The picker may resolve before the foreground event. Never bypass a background lock.
+      const resume = () => {
+        if (family && !parentTimer.current) {
+          afterUnlock.current = () => confirmImport(incoming);
+          setDialog({ kind: 'gate' });
+        } else confirmImport(incoming);
+      };
+      if (Platform.OS !== 'web' && AppState.currentState !== 'active') pendingImport.current = resume;
+      else resume();
+    }
     catch (e) { showNotice(e instanceof Error ? e.message : '无法导入备份。', true); }
     finally { setTransferBusy(false); }
   };
@@ -206,10 +230,10 @@ function StarApp() {
     if (dialog.kind === 'confirm') return <Sheet title={dialog.title} onClose={close}><ConfirmForm description={dialog.description} confirmLabel={dialog.label} onConfirm={dialog.action} onClose={close} danger={dialog.danger} /></Sheet>;
     if (!data) return null;
     if (dialog.kind === 'experience') return <Sheet title="装扮我的小世界" subtitle="喜欢什么，就选什么。努力的价值不会变。" onClose={close} reducedMotion={reducedMotion}><ExperienceEditor initial={experience} balance={getProgress(data).balance} onSave={async (value) => { await store.commit((d) => ({ ...d, settings: { ...d.settings, experience: value } })); close(); }} /></Sheet>;
-    if (dialog.kind === 'gate') return <Sheet title="请家长来一下" onClose={close}><ParentGate pinHash={data.settings.parentPinHash} onUnlock={unlock} /></Sheet>;
+    if (dialog.kind === 'gate') return <Sheet title="请家长来一下" onClose={() => { afterUnlock.current = null; close(); }}><ParentGate pinHash={data.settings.parentPinHash} onUnlock={unlock} /></Sheet>;
     if (dialog.kind === 'task') return <Sheet title={dialog.task ? '调整小任务' : '添加一个小任务'} subtitle="小目标，更容易养成大习惯" onClose={close}><TaskEditor task={dialog.task} collection={experience.collection} onDelete={confirmDeleteTask} onSave={async (task) => { await store.commit((d) => saveTask(d, task)); showNotice('任务计划已更新。'); close(); }} onClose={close} /></Sheet>;
     if (dialog.kind === 'reward') return <Sheet title={dialog.reward ? '调整小心愿' : '添加一份小心愿'} onClose={close}><RewardEditor reward={dialog.reward} collection={experience.collection} onSave={async (reward) => { await store.commit((d) => saveReward(d, reward)); showNotice('心愿已保存。'); close(); }} onClose={close} /></Sheet>;
-    if (dialog.kind === 'rules') return <Sheet title="我们的小约定" onClose={close}><RulesEditor data={data} onSave={async (next) => { await store.commit((d) => ({ ...d, childName: next.childName, settings: { ...d.settings, penalty: next.settings.penalty } })); showNotice(`约定已保存，${collection.deduct}规则从明天开始生效。`); close(); }} onClose={close} /></Sheet>;
+    if (dialog.kind === 'rules' && family) return <Sheet title="我们的小约定" onClose={close}><RulesEditor data={data} otherNames={family.children.filter(c => c.id !== family.activeChildId).map(c => c.childName)} onSave={async (next) => { await store.commit((d) => ({ ...d, childName: next.childName, settings: { ...d.settings, penalty: next.settings.penalty } })); showNotice(`约定已保存，${collection.deduct}规则从明天开始生效。`); close(); }} onClose={close} /></Sheet>;
     if (dialog.kind === 'pin') return <Sheet title="设置家长密码" onClose={close}><PinForm onSave={async (hash) => { await store.commit((d) => ({ ...d, settings: { ...d.settings, parentPinHash: hash } })); showNotice('家长密码已保存，请妥善记住。'); }} onClose={close} /></Sheet>;
     if (dialog.kind === 'bonus' || dialog.kind === 'rest') {
       const day = data.days[dialog.date];
@@ -228,18 +252,33 @@ function StarApp() {
     setTourStep(0);
     await store.replace(migrate({ ...initial, tourPending: !quick }, sound.isMuted()));
   }} onImport={() => void importFile()} busy={transferBusy || store.saving || dialog !== null} />{noticeView}{dialogView()}</>;
-  if (!data) return <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg, justifyContent: 'center', padding: 24 }}><Card style={{ maxWidth: 520, width: '100%', alignSelf: 'center', gap: 17 }}><Txt size={28}>🛟</Txt><Txt size={21} weight="700">记录暂时无法打开</Txt><Txt color={theme.muted}>{store.error}</Txt><Txt size={12} color={theme.muted}>为保护已有数据，我们没有创建空白记录或覆盖原文件。</Txt><Button label="重新读取" onPress={() => void store.load()} /><Button label="从本机安全副本恢复" variant="secondary" onPress={() => void recovery()} /><Button label="导入备份文件" variant="ghost" onPress={() => void importFile()} /></Card>{noticeView}{dialogView()}</SafeAreaView>;
+  if (!data) return <SafeAreaView style={styles.root}>
+    <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24 }}>
+      <Card style={{ maxWidth: 520, width: '100%', alignSelf: 'center', gap: 17 }}>
+        <Txt size={28}>🛟</Txt><Txt size={21} weight="700">记录暂时无法打开</Txt>
+        <Txt color={theme.muted}>{store.error}</Txt>
+        <Txt size={12} color={theme.muted}>为保护已有数据，我们没有创建空白记录或覆盖原文件。</Txt>
+        <Button label="重新读取" disabled={transferBusy || store.saving} onPress={() => void store.load()} />
+        <Button label="从本机安全副本恢复" disabled={transferBusy || store.saving} variant="secondary" onPress={() => void recovery()} />
+        <Button label="导入备份文件" disabled={transferBusy || store.saving} variant="ghost" onPress={() => void importFile()} />
+      </Card>
+    </ScrollView>{noticeView}{dialogView()}
+  </SafeAreaView>;
   if (!family) return <Loading />;
   if (store.readOnly || hasFutureRecords(data)) {
-    const dates = Object.keys(data.days).sort();
+    const viewedId = family.children.find(c => c.id === viewChild)?.id ?? family.activeChildId;
+    const profile = childData(family, viewedId);
+    const dates = Object.keys(profile.days).sort();
     const last = dates[dates.length - 1];
-    const shown = data.days[date] ? date : last;
+    const shown = profile.days[date] ? date : last;
     const index = dates.indexOf(shown);
-    const day = data.days[shown];
+    const day = profile.days[shown];
     return <SafeAreaView style={styles.root}><ScrollView contentContainerStyle={{ padding: 18 }}>
       <Card style={{ gap: 14, maxWidth: 520, width: '100%', alignSelf: 'center' }}>
-        <Txt size={22} weight="800" accessibilityRole="alert">设备日期早于已有记录</Txt>
-        <Txt>家庭中有晚于设备日期的记录。当前仅可查看，原始记录不会被覆盖。请校准系统日期和时区，星伴会自动恢复。</Txt>
+        <Txt size={22} weight="800" accessibilityRole="alert">{store.capacityWarning ? '家庭记录已进入只读模式' : '设备日期早于已有记录'}</Txt>
+        <Txt>{store.capacityWarning ?? '家庭中有晚于设备日期的记录。当前仅可查看，原始记录不会被覆盖。请校准系统日期和时区，星伴会自动恢复。'}</Txt>
+        {!!store.capacityWarning && <Txt size={12} color={theme.muted}>备份未加密，请妥善保管。超过 20 年或 5 MiB 的档案暂不能直接导入，请保留本机原件。</Txt>}
+        <ChildSwitcher family={{ ...family, activeChildId: viewedId }} busy={transferBusy} onSwitch={setViewChild} />
         <Button label="导出完整备份" onPress={() => guard(() => void exportFile())} disabled={transferBusy} />
         <View style={common.between}>
           <IconButton icon="chevron-left" label="前一天" disabled={index <= 0} onPress={() => setDate(dates[index - 1])} />
@@ -248,7 +287,7 @@ function StarApp() {
         </View>
         {day?.tasks.map(t => <Txt key={t.id}>{day.excusedIds.includes(t.id) ? '请假' : day.completedIds.includes(t.id) ? '已完成' : '未完成'} · {t.title}</Txt>)}
         {day?.restReason && <Txt>整天请假：{day.restReason}</Txt>}
-        {day && dayBonuses(day).map(b => <Txt key={b.id}>家长表扬：+{b.amount} {collection.unit} · {b.reason}</Txt>)}
+        {day && dayBonuses(day).map(b => <Txt key={b.id}>家长表扬：+{b.amount} {getCollection(profile).unit} · {b.reason}</Txt>)}
         {!!store.error && <Txt color={theme.red}>{store.error}</Txt>}
       </Card>
     </ScrollView>{noticeView}{dialog?.kind === 'gate' && dialogView()}</SafeAreaView>;
@@ -303,6 +342,7 @@ function StarApp() {
         <ScrollView ref={scrollRef} contentContainerStyle={{ padding: desktop ? 32 : 15, paddingTop: desktop ? 29 : 10, paddingBottom: 45 }} showsVerticalScrollIndicator={false}>
           <View key={family.activeChildId} style={{ maxWidth: 1240, width: '100%', alignSelf: 'center' }}>
             {!!store.error && <View style={[common.error, { marginBottom: 18 }]}><Txt color={theme.red}>{store.error}</Txt><Button label="重新读取" variant="ghost" onPress={() => void store.load()} /></View>}
+            {!!store.capacityWarning && <View style={common.hint}><Txt>{store.capacityWarning}</Txt><Button label="立即导出备份" disabled={transferBusy} variant="ghost" onPress={() => guard(() => void exportFile())} /></View>}
             {tab === 'today' && <TodayScreen saveBook={store.commit} key={`${store.family?.activeChildId}:${selectedDate}:${store.syncEpoch}`} onMute={muted => {
               if (!muted) sound.unlock(true);
               void store.updateFamily(f => ({ ...f, settings: { ...f.settings, muted } }))

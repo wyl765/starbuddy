@@ -57,6 +57,19 @@ test('删除今日已完成任务后再编辑其他任务，已花掉的完成�
   const edited = saveTask(next, { ...initial.tasks[1], required: false }, date);
   assert.deepEqual(getProgress(edited, date), getProgress(spent, date));
 });
+test('归档或改排期保留今日唯一已完成任务的原快照和已兑换的星，明天按新计划执行', () => {
+  const initial = createInitialData('小星', date);
+  const single = initial.tasks.slice(1).reduce((d, t) => deleteTask(d, t.id, date), initial);
+  const earned = complete(single);
+  const spent = redeemReward(saveReward(earned, { ...earned.rewards[0], cost: 1 }), 'blind-box', date);
+  for (const change of [{ archived: true }, { weekdays: [1] }]) {
+    const next = saveTask(spent, { ...spent.tasks[0], ...change, title: '新名字', required: false }, date);
+    assert.deepEqual(next.days[date], spent.days[date]);
+    assert.deepEqual(getProgress(next, date), getProgress(spent, date));
+    const tomorrow = addDays(date, 1);
+    assert.deepEqual(reconcile(next, tomorrow).days[tomorrow].tasks, []);
+  }
+});
 test('删除最后一个未完成项后按剩余必做结算一次', () => {
   const initial = createInitialData('小星', date);
   const partial = initial.tasks.slice(1).reduce((d, t) => toggleTask(d, date, t.id, date), initial);
@@ -205,6 +218,25 @@ test('every second consecutive missed past day deducts once; today never penaliz
   assert.equal(getProgress(data, '2026-10-23').balance, 1);
   assert.equal(getProgress(reconcile(data, '2026-10-23'), '2026-10-23').balance, 1);
   assert.equal(getProgress(reconcile(data, '2026-10-27'), '2026-10-27').balance, 0);
+});
+test('扣星仅用当日兑换和退款后的余星，次日退款不补扣', () => {
+  const due = '2026-10-22', next = '2026-10-23';
+  const initial = penaltyData();
+  initial.settings.penalty.stars = 3;
+  const data = saveReward(initial, { ...initial.rewards[0], cost: 1 });
+  const spent = redeemReward(data, 'blind-box', due);
+  const progress = getProgress(spent, next);
+  assert.deepEqual(progress.entries.slice(-2).map(e => [e.kind, e.amount]), [['redemption', -1], ['penalty', -1]]);
+  const id = spent.redemptions[0].id;
+  assert.equal(getProgress(refundRedemption(spent, id, due), next).totalPenalties, 2);
+  assert.equal(getProgress(refundRedemption(spent, id, next), next).balance, 1);
+});
+test('修改历史不能用次日奖励补足前一天的兑换', () => {
+  const tomorrow = addDays(date, 1);
+  const earned = addBonus(createInitialData('小星', date), date, 5, '帮忙', date);
+  const spent = redeemReward(earned, 'sweet-treat', date);
+  const later = addBonus(spent, tomorrow, 5, '阅读', tomorrow);
+  assert.throws(() => removeBonus(later, date, earned.days[date].bonuses![0].id, tomorrow), /撤销/);
 });
 test('rest interrupts consecutive misses and retroactive correction recomputes', () => {
   let data = reconcile(penaltyData(), '2026-10-24');

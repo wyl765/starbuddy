@@ -68,6 +68,12 @@ test('unavailable storage or platform player does not break interactions', async
   assert.match(control.error(), /保存/);
   await control.play('tap');
   assert.match(control.error(), /播放/);
+  assert.doesNotMatch(control.error(), /网站|浏览器|标签页/);
+  const web = soundControl({ getItem: async () => null, setItem: unavailable }, {
+    play: unavailable, stop() {},
+  }, true);
+  await web.play('tap');
+  assert.match(web.error(), /网站/);
 });
 
 test('冷启动可立即播放，迟到的旧静音偏好不能覆盖新选择', async () => {

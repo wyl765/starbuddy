@@ -1,23 +1,26 @@
 {
   "expo": {
     "name": "星伴",
-    "slug": "little-steps",
+    "slug": "starbuddy",
     "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "app.littlesteps.habits",
+      "bundleIdentifier": "io.github.wyl765.starbuddy",
+      "buildNumber": "1",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "app.littlesteps.habits",
+      "package": "io.github.wyl765.starbuddy",
+      "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#EEE9FA",
-        "foregroundImage": "./assets/icon.png"
+        "backgroundColor": "#7053C7",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": true
     },
@@ -32,7 +35,13 @@
       "expo-document-picker",
       "expo-sharing",
       "expo-font",
-      ["expo-audio", { "microphonePermission": false, "recordAudioAndroid": false, "enableBackgroundPlayback": false }],
+      ["expo-audio", { "microphonePermission": false, "recordAudioAndroid": false, "enableBackgroundPlayback": false, "enableBackgroundRecording": false }],
+      ["expo-splash-screen", {
+        "image": "./assets/splash-icon.png",
+        "imageWidth": 200,
+        "resizeMode": "contain",
+        "backgroundColor": "#FFF6E6"
+      }],
       "expo-asset"
     ],
     "description": "陪伴每一个小小的成长。离线习惯打卡、星星奖励与心愿兑换。"

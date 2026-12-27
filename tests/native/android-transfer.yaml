@@ -2,7 +2,7 @@ appId: ${APP_ID}
 ---
 - runFlow: export-open.yaml
 - assertVisible: "Sharing 1 file"
-- assertVisible: "little-stars-.*\\.json"
+- assertVisible: "starbuddy-backup-.*\\.json"
 - takeScreenshot: android-system-share
 - back
 - tapOn: "今日计划"

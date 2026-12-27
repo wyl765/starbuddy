@@ -1,5 +1,8 @@
 appId: ${APP_ID}
 ---
+- tapOn:
+    text: "我是家长，确认进入"
+    optional: true
 - extendedWaitUntil:
     visible: "确认导入备份"
     timeout: 30000

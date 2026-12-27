@@ -11,7 +11,7 @@ export function greeting(count: number) {
 export function soundControl(storage: {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
-}, player: { play(sound: Sound): Promise<void>; stop(): void; unlock?(): Promise<unknown> }) {
+}, player: { play(sound: Sound): Promise<void>; stop(): void; unlock?(): Promise<unknown> }, web = false) {
   const key = '@little-stars/muted';
   let muted = false;
   let changed = false;
@@ -56,7 +56,7 @@ export function soundControl(storage: {
       return player.play(sound).then(() => {
         if (id === attempt && error.startsWith('播放')) update();
       }, reason => {
-        if (id === attempt) update(reason?.name === 'NotAllowedError'
+        if (id === attempt) update(!web ? '播放失败，请检查设备媒体音量和音频输出，再点试听。' : reason?.name === 'NotAllowedError'
           ? '播放被浏览器阻止，请允许此网站播放声音后再点试听。'
           : '播放失败，请检查媒体音量和网站声音权限，再点试听。');
       });

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
+import { expo } from '../../app.json';
 import { taskMeta, theme } from '../theme';
 import type { AppData, Task } from '../types';
 import { Button, Card, Icon, IconButton, Txt, common } from '../components/ui';
@@ -14,6 +15,8 @@ export default function SettingsScreen({ family, updateFamily, data, onReplay, o
   data: AppData; onTask: (task: Task | null) => void; onRules: () => void; onExport: () => void; onImport: () => void; onPin: () => void; onLock: () => void; busy: boolean;
 }) {
   const penalty = data.settings.penalty;
+  const [linkError, setLinkError] = React.useState(false);
+  const privacy = 'https://wyl765.github.io/starbuddy/privacy.html';
   const collection = getCollection(data);
   return <View style={{ gap: 16 }}>
     <View style={[common.between, { flexWrap: 'wrap' }]}><Txt size={23} weight="800">家长小天地 ☕</Txt><Button label="回到孩子模式" icon="lock" onPress={onLock} variant="secondary" /></View>
@@ -43,7 +46,7 @@ export default function SettingsScreen({ family, updateFamily, data, onReplay, o
         ['star', '盲盒贴纸收集本', `${stickerRule} 完成当天所有有效必做项算全勤。撤销不收回贴纸，补足进度再发新盒。`],
         ['minus-circle', penalty.enabled ? `每连续 ${penalty.afterDays} 个未完成日，扣 ${penalty.stars} ${collection.unit}${collection.name}` : `未完成不${collection.deduct}`, penalty.enabled ? `已开启约定${collection.deduct} · 只结算已结束日期 · 不扣到负数` : `默认用鼓励帮助坚持。也可以按家庭约定开启${collection.deduct}。`],
       ].map(([icon, title, description]) => <View key={title} style={[common.row, { alignItems: 'flex-start', gap: 13 }]}>{icon === 'star' ? <Collectible kind={getExperience(data).collection} size={22} /> : <Icon name={icon === 'heart' ? 'heart' : 'minus-circle'} color={theme.purple} size={19} />}<View style={{ flex: 1 }}><Txt weight="600" size={13}>{title}</Txt><Txt size={12} color={theme.muted} style={{ marginTop: 3 }}>{description}</Txt></View></View>)}</View>
-      <Txt size={11} color={theme.purple} style={{ marginTop: 20 }}>{collection.deduct}规则调整从明天开始，不追溯历史。请假会中断连续未完成计数。</Txt>
+      <Txt size={11} color={theme.purple} style={{ marginTop: 20 }}>{collection.deduct}规则调整从明天开始，不追溯历史。休息日暂停连续坚持天数，连续未完成天数清零。</Txt>
       <Button label="重看新手引导" variant="secondary" onPress={onReplay} style={{ marginTop: 14 }} />
     </Card>
     <Card>
@@ -58,6 +61,15 @@ export default function SettingsScreen({ family, updateFamily, data, onReplay, o
       <View style={[common.wrap, { marginTop: 19 }]}><Button label={busy ? '处理中…' : '导出完整备份'} icon="download" onPress={onExport} disabled={busy} /><Button label="从备份导入" icon="upload" variant="secondary" onPress={onImport} disabled={busy} /></View>
       <View style={[common.hint, { marginTop: 18, backgroundColor: theme.yellowLight }]}><Txt size={12} color="#A18B5F">请定期导出备份。卸载 App 或清理浏览器数据可能丢失记录。备份包含孩子名字、全部记录及家长密码摘要，请保存在私人位置。导入将替换当前记录，不会自动合并。</Txt></View>
     </Card>
-    <View style={{ alignItems: 'center', gap: 5, paddingVertical: 8 }}><Txt size={14} weight="700" color={theme.purple}>星伴 · StarBuddy</Txt><Txt size={11} color={theme.subtle}>版本 1.0.0 · 陪伴每一个小小的成长</Txt></View>
+    <View style={{ alignItems: 'center', gap: 5, paddingVertical: 8 }}>
+      <Txt size={12} color={theme.muted}>记录仅保存在本机。导出的 JSON 未加密，请妥善保管。</Txt>
+      <Button label="隐私政策" icon="shield" variant="ghost" onPress={() => {
+        setLinkError(false);
+        void Linking.openURL(privacy).catch(() => setLinkError(true));
+      }} />
+      {linkError && <Txt color={theme.red}>无法打开，请在浏览器访问 {privacy}</Txt>}
+      <Txt size={14} weight="700" color={theme.purple}>星伴 · StarBuddy</Txt>
+      <Txt size={11} color={theme.subtle}>版本 {expo.version} · 陪伴每一个小小的成长</Txt>
+    </View>
   </View>;
 }

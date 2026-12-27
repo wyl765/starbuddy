@@ -7,6 +7,7 @@ import { getCollection } from '../collections';
 
 type Props = {
   data: AppData;
+  otherNames: string[];
   onSave: (data: AppData) => Promise<void>;
   onClose: () => void;
 };
@@ -19,7 +20,7 @@ function integerInRange(value: string, minimum: number, maximum: number) {
   return Number.isInteger(number) && number >= minimum && number <= maximum ? number : null;
 }
 
-export default function RulesEditor({ data, onSave, onClose }: Props) {
+export default function RulesEditor({ data, otherNames, onSave, onClose }: Props) {
   const collection = getCollection(data);
   const [childName, setChildName] = useState(data.childName);
   const [enabled, setEnabled] = useState(data.settings.penalty.enabled ?? false);
@@ -51,6 +52,7 @@ export default function RulesEditor({ data, onSave, onClose }: Props) {
     const nextErrors: Errors = {};
     if (!childName.trim()) nextErrors.childName = '请填写孩子的名字或昵称。';
     else if (childName.trim().length > 20) nextErrors.childName = '名字或昵称最多 20 个字。';
+    else if (otherNames.includes(childName.trim())) nextErrors.childName = '这个名字已有人使用，请换一个昵称。';
     if (enabled && validDays === null) nextErrors.afterDays = '请输入 2～14 的整数。';
     if (enabled && validStars === null) nextErrors.stars = '请输入 1～10 的整数。';
     setErrors(nextErrors);
@@ -122,7 +124,7 @@ export default function RulesEditor({ data, onSave, onClose }: Props) {
             <View style={styles.ruleText}>
               <Txt size={14} weight="700" color={theme.green}>休息，也是成长的一部分</Txt>
               <Txt size={12} color={theme.muted} style={styles.bodyText}>
-                生病时可以设置休息日，当天不{collection.deduct}。休息会中断连续完成和连续未完成的计数，下一次从头开始。
+                休息日不{collection.deduct}，连续坚持天数暂停，连续未完成天数清零。
               </Txt>
             </View>
           </View>

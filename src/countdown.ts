@@ -2,8 +2,8 @@ import type { DayRecord, DayTask } from './types';
 
 export function timerTarget(day: DayRecord, selected: DayTask | null) {
   if (!selected || day.restReason || day.completedIds.includes(selected.id) || day.excusedIds.includes(selected.id)) return;
-  // Children may share template IDs; only the exact selected snapshot can keep running.
-  return selected.minutes > 0 && day.tasks.includes(selected) ? selected : undefined;
+  // TodayScreen is keyed by child, day and sync epoch; saves may clone its tasks.
+  return day.tasks.find(task => task.id === selected.id && task.minutes > 0 && task.minutes === selected.minutes);
 }
 
 export function countdown(remainingMs: number, endAt: number | null = null) {

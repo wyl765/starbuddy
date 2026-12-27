@@ -125,16 +125,19 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
+export const SavingContext = React.createContext(false);
+
 export function Sheet({ title, subtitle, children, onClose, wide, reducedMotion = false }: {
   title: string; subtitle?: string; children: ReactNode; onClose: () => void; wide?: boolean; reducedMotion?: boolean;
 }) {
-  return <Modal transparent animationType={reducedMotion ? 'none' : 'fade'} visible onRequestClose={onClose}>
+  const saving = React.useContext(SavingContext);
+  return <Modal transparent animationType={reducedMotion ? 'none' : 'fade'} visible onRequestClose={() => { if (!saving) onClose(); }}>
     <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
-      <Pressable accessibilityLabel="关闭弹窗" onPress={onClose} style={StyleSheet.absoluteFill} />
+      <Pressable accessibilityLabel="关闭弹窗" disabled={saving} onPress={onClose} style={StyleSheet.absoluteFill} />
       <View accessibilityViewIsModal style={[styles.sheet, { maxWidth: wide ? 740 : 520 }]}>
         <View style={styles.sheetHeader}>
           <View style={{ flex: 1 }}><Txt size={21} weight="800">{title}</Txt>{subtitle && <Txt size={12} color={theme.muted} style={{ marginTop: 4 }}>{subtitle}</Txt>}</View>
-          <IconButton icon="x" label="关闭" onPress={onClose} />
+          <IconButton icon="x" label="关闭" disabled={saving} onPress={onClose} />
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 26, paddingTop: 4 }} showsVerticalScrollIndicator={false}>
           {children}

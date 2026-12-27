@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AppData, DayRecord } from './types';
-import { addBonus, addDays, createInitialData, getProgress, removeBonus, saveTask } from './engine';
-import { MAX_BACKUP_BYTES, parseBackup, serializeBackup, validateData } from './validation';
+import { addBonus, addDays, createInitialData, getProgress, reconcile, redeemReward, removeBonus, saveTask, toggleTask } from './engine';
+import { MAX_BACKUP_BYTES, parseBackup, serializeBackup, validateData, validateStored } from './validation';
+import { childData, migrate, reconcileFamily } from './migration';
 import { collectionThemes, defaultExperience, getCompanionName, getExperience } from './collections';
 
 function localDate(value: Date): string {
@@ -390,6 +391,28 @@ test('dated refunds roundtrip and cannot precede their purchase', () => {
   assert.deepEqual(parseBackup(serializeBackup(data)), data);
   assert.throws(() => validateData({ ...data, redemptions: [{ ...data.redemptions[0], refundedOn: yesterday }] }), /退款日期/);
   assert.throws(() => validateData({ ...data, redemptions: [{ ...data.redemptions[0], refunded: false }] }), /退款日期/);
+});
+
+test('周一赚 5 星，周三连续第二天未完成时兑换 5 星，周四重算、重启及备份往返不透支', t => {
+  const monday = '2026-10-19', wednesday = '2026-10-21', thursday = '2026-10-22';
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(`${wednesday}T12:00:00`).getTime() });
+  let data = createInitialData('小星', monday);
+  data.settings.penalty = { enabled: true, afterDays: 2, stars: 1 };
+  for (const task of data.tasks) data = toggleTask(data, monday, task.id, monday);
+  data = addBonus(data, monday, 4, '主动帮忙', monday);
+  assert.equal(getProgress(data, wednesday).balance, 5);
+  const spent = redeemReward(data, 'sweet-treat', wednesday);
+  const raw = JSON.stringify(migrate(spent));
+  t.mock.timers.setTime(new Date(`${thursday}T12:00:00`).getTime());
+  const expected = getProgress(reconcile(spent, thursday), thursday);
+  assert.deepEqual([expected.balance, expected.totalSpent, expected.totalPenalties], [0, 5, 0]);
+  assert.deepEqual(expected.entries.map(e => [e.date, e.amount]), [[monday, 1], [monday, 4], [wednesday, -5]]);
+  const restarted = reconcileFamily(migrate(validateStored(JSON.parse(raw))));
+  assert.deepEqual(getProgress(childData(restarted)), expected);
+  for (const source of [spent, restarted]) {
+    const restored = parseBackup(serializeBackup(source));
+    assert.deepEqual(getProgress(childData(migrate(restored))), expected);
+  }
 });
 
 test('ledger validation includes historical penalties from the rules engine', () => {

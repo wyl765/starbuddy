@@ -258,6 +258,12 @@ test('390px 双孩：添加、秒切、独立打卡、全家备份与 PIN 删除
   await expect(button('切换到豆豆')).toBeVisible();
   await expect(page.getByText(/Android.*Chrome|添加到手机桌面/)).toHaveCount(0);
   await expect(page.getByText('小满的成长计划')).toBeVisible();
+  await button('调整规则').click();
+  await page.getByLabel('孩子的名字或昵称', { exact: true }).fill(' 豆豆 ');
+  await button('保存').click();
+  await expect(page.getByText('这个名字已有人使用，请换一个昵称。')).toBeVisible();
+  await button('取消').click();
+  expect((await saved(page)).childName).toBe('小满');
   await capture('03-家长设置多孩与规则');
   await button('回到孩子模式').click();
   await expect(page.getByTestId('collection-balance')).toHaveText('3 颗星星');
@@ -963,11 +969,54 @@ test('reward edit, redemption, overspend prevention, undo protection and refund'
   expect(getProgress(await saved(page)).balance).toBe(1);
 });
 
+test('选文件期间切到后台，返回后先验证家长身份，再确认替换', async ({ page }) => {
+  await start(page);
+  await settings(page);
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: '从备份导入' }).click();
+  const picker = await chooser;
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Reflect.deleteProperty(document, 'hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await picker.setFiles({ name: 'little-stars.json', mimeType: 'application/json',
+    buffer: Buffer.from(serializeBackup(createInitialData('小满'))) });
+  await expect(page.getByText('请家长来一下')).toBeVisible();
+  await expect(page.getByText('确认导入备份')).toHaveCount(0);
+  await unlock(page);
+  await expect(page.getByText('确认导入备份')).toBeVisible();
+  expect((await saved(page)).childName).toBe('小星');
+  await page.getByRole('button', { name: '确认替换并导入' }).click();
+  await expect(page.getByText(/你好，小满/)).toBeVisible();
+});
+
+test('提交期间关闭按钮不可用，保存完成后才关闭规则弹窗', async ({ page }) => {
+  await start(page);
+  await settings(page);
+  await page.getByRole('button', { name: '调整规则' }).click();
+  await page.getByLabel('孩子的名字或昵称', { exact: true }).fill('小满');
+  await page.evaluate(k => new Promise<void>(ready => {
+    void navigator.locks.request(k, () => new Promise<void>(release => {
+      window.addEventListener('finish-save', () => release(), { once: true });
+      ready();
+    }));
+  }), key);
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(page.getByRole('button', { name: '关闭', exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('我们的小约定', { exact: true })).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-save')));
+  await expect(page.getByText('小满的成长计划')).toBeVisible();
+});
+
 test('backup download roundtrip, import confirmation and corrupt file rejection', async ({ page }) => {
   await start(page); await complete(page); await settings(page);
   const downloadWait = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出完整备份', exact: true }).click();
   const download = await downloadWait;
+  expect(download.suggestedFilename()).toMatch(/^starbuddy-backup-.*\.json$/);
   const path = await download.path();
   expect(path).toBeTruthy();
   const exported = validateFamily(parseBackup(await readFile(path!, 'utf8')));
@@ -1073,6 +1122,59 @@ test('PIN controls use exactly four masked digits, preserve leading zeroes and l
   await page.getByRole('button', { name: '解锁家长模式', exact: true }).click();
   await expect(page.getByText('每天做些什么', { exact: true })).toBeVisible();
 });
+
+test('超二十年的家庭记录可只读浏览并完整导出，不改写原件', async ({ page }) => {
+  const family = migrate(createInitialData('小星', addDays(getToday(), -7700)));
+  family.children.push(toChild(createInitialData('小满'), 'second'));
+  const raw = JSON.stringify(family);
+  await page.addInitScript(({ key, raw }) => localStorage.setItem(key, raw), { key, raw });
+  await page.goto('/');
+  await expect(page.getByText('家庭记录已进入只读模式')).toBeVisible();
+  await expect(page.getByText(/未完成 · 阅读时光/)).toBeVisible();
+  await page.getByRole('button', { name: '切换到小满' }).click();
+  await expect(page.getByText(`${getToday()} · 只读`)).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: '导出完整备份' }).click();
+  await unlock(page);
+  expect(JSON.parse(await readFile(await (await download).path(), 'utf8')).data).toEqual(family);
+  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe(raw);
+});
+
+for (const source of ['安全副本', '旧版文件']) {
+  test(`冷启动首次读盘失败仍可通过${source}恢复并重启`, async ({ page }) => {
+    const initial = createInitialData('小星');
+    await page.addInitScript(({ key, initial }) => {
+      if (sessionStorage.getItem('failed')) return;
+      sessionStorage.setItem('failed', 'yes');
+      localStorage.setItem('@little-stars/recovery/v1', 'BROKEN');
+      localStorage.setItem('@little-stars/pre-migration/v1', JSON.stringify(initial));
+      const read = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (name) {
+        if (name === key) {
+          Storage.prototype.getItem = read;
+          throw new Error('读取失败'.repeat(100));
+        }
+        return read.call(this, name);
+      };
+    }, { key, initial });
+    await page.setViewportSize({ width: 390, height: 600 });
+    await page.goto('/');
+    await expect(page.getByText('记录暂时无法打开')).toBeVisible();
+    if (source === '安全副本') {
+      await page.getByRole('button', { name: '从本机安全副本恢复' }).click();
+    } else {
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: '导入备份文件' }).click();
+      await (await chooser).setFiles({ name: 'little-stars-old.json', mimeType: 'application/json',
+        buffer: Buffer.from(serializeBackup({ ...initial, childName: '小满' })) });
+    }
+    await page.getByRole('button', { name: '确认替换并导入' }).click();
+    await expect(page.getByText('今日小任务', { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByText('今日小任务', { exact: true })).toBeVisible();
+    expect((await saved(page)).childName).toBe(source === '安全副本' ? '小星' : '小满');
+  });
+}
 
 test('corrupt local data is never overwritten; confirmed recovery restores snapshot', async ({ page }) => {
   const backup = createInitialData('小星');

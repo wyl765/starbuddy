@@ -1,13 +1,40 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AppData, StoredData } from './types';
-import { checkSize, validateFamily, validateStored } from './validation';
-import { familyFuture, migrate } from './migration';
-import { hasFutureRecords } from './engine';
+import { envelopeBytes, validateFamily, validateStored } from './validation';
+import { childData, familyFuture, migrate, reconcileFamily } from './migration';
+import { getToday, hasFutureRecords, missingDayBytes } from './engine';
+import { byteLength, historyCutoff, MAX_BACKUP_BYTES, MAX_HISTORY_DAYS } from './storageLimits';
 
 export const STORAGE_KEY = '@little-stars/data/v1';
 export const LEGACY_KEY = '@little-stars/pre-migration/v1';
 export const RECOVERY_STORAGE_KEY = '@little-stars/recovery/v1';
 export const CORRUPT_STORAGE_KEY = '@little-stars/corrupt/v1';
+const IMPORT_KEY = `${LEGACY_KEY}/import`;
+const backupKeys = [RECOVERY_STORAGE_KEY, LEGACY_KEY, IMPORT_KEY];
+// Leave room for SQLite pages and preferences; Android also reads a row through CursorWindow.
+const ANDROID_BUDGET = 6 * 1024 * 1024 - 256 * 1024;
+const ANDROID_ROW = 2 * 1024 * 1024 - 64 * 1024;
+const capacityError = '本机记录容量已达安全上限，当前仅可查看和导出。请立即导出完整备份。';
+
+export function storageStatus(data: StoredData, raw: string | null, today = getToday()) {
+  const children = data.schemaVersion === 1 ? [data] : data.children;
+  if (children.some(child => child.startedOn < historyCutoff(today) || Object.keys(child.days).length > MAX_HISTORY_DAYS)) {
+    return { readOnly: true, capacityWarning: '记录跨度超过 20 年，当前仅可查看和导出。请导出完整备份。' };
+  }
+  const future = data.schemaVersion === 1 ? hasFutureRecords(data, today) : familyFuture(data, today);
+  const limit = process.env.EXPO_OS === 'android' ? ANDROID_ROW : MAX_BACKUP_BYTES - envelopeBytes;
+  let bytes = byteLength(JSON.stringify({ ...data, revision: Number.MAX_SAFE_INTEGER }));
+  if (!future && bytes <= limit) {
+    if (data.schemaVersion === 1) bytes += missingDayBytes(data, today, limit - bytes);
+    else for (const child of data.children) {
+      if (bytes > limit) break;
+      bytes += missingDayBytes(childData(data, child.id), today, limit - bytes);
+    }
+  }
+  bytes = Math.max(bytes, raw === null ? 0 : byteLength(raw));
+  if (bytes > limit) return { readOnly: true, capacityWarning: capacityError };
+  return { readOnly: future, capacityWarning: !future && bytes >= limit * 0.8 ? '本机记录接近容量上限，请尽快导出完整备份。' : null };
+}
 
 let saveQueue: Promise<void> = Promise.resolve();
 
@@ -17,9 +44,8 @@ function message(error: unknown): string {
 
 function decode(text: string, label: string): StoredData {
   try {
-    checkSize(text);
     const parsed: unknown = JSON.parse(text);
-    return validateStored(parsed);
+    return validateStored(parsed, 'archive');
   } catch (error) {
     throw new Error(`${label}已损坏，原始数据未被覆盖。请重试或确认恢复备份。${message(error)}`);
   }
@@ -46,16 +72,31 @@ export async function loadData(): Promise<StoredData | null> {
   return snapshot.data;
 }
 
+async function findBackup() {
+  let failure: Error | undefined;
+  for (const key of backupKeys) {
+    let text: string | null;
+    try {
+      text = await AsyncStorage.getItem(key);
+    } catch (error) {
+      failure = new Error(`读取恢复备份失败，请稍后重试。${message(error)}`);
+      continue;
+    }
+    if (text === null) continue;
+    try {
+      return { key, text, data: decode(text, '恢复备份') };
+    } catch (error) {
+      failure = new Error(message(error));
+    }
+  }
+  return { key: null, text: null, data: null, failure };
+}
+
 export async function readRecoveryBackup(): Promise<StoredData | null> {
   await saveQueue;
-  let text: string | null;
-  try {
-    text = await AsyncStorage.getItem(RECOVERY_STORAGE_KEY) ?? await AsyncStorage.getItem(LEGACY_KEY)
-      ?? await AsyncStorage.getItem(`${LEGACY_KEY}/import`);
-  } catch (error) {
-    throw new Error(`读取恢复备份失败，请稍后重试。${message(error)}`);
-  }
-  return text === null ? null : decode(text, '恢复备份');
+  const backup = await findBackup();
+  if (backup.failure) throw backup.failure;
+  return backup.data;
 }
 
 export class StorageConflict extends Error {
@@ -64,18 +105,31 @@ export class StorageConflict extends Error {
   }
 }
 
-export function assertWritable(data: StoredData | null) {
-  if (data && (data.schemaVersion === 1 ? hasFutureRecords(data) : familyFuture(data))) throw new Error('设备日期早于已有记录，当前仅可查看和导出。请校正系统日期后重试。');
+export function assertWritable(data: StoredData | null, raw: string | null = null) {
+  if (!data) return;
+  const status = storageStatus(data, raw);
+  if (status.readOnly) throw new Error(status.capacityWarning ?? '设备日期早于已有记录，当前仅可查看和导出。请校正系统日期后重试。');
 }
 
-async function persist(data: StoredData, expected: string | null, recovery: boolean, imported?: AppData) {
-  const next = validateFamily(migrate(data));
+async function persist(data: StoredData, expected: string | null | undefined, recovery: boolean, imported?: AppData) {
+  const family = validateFamily(migrate(data));
+  assertWritable(family);
+  const next = recovery ? reconcileFamily(family) : family;
   const write = async () => {
-    let previous: string | null;
+    let previous: string | null = null;
     let validPrevious: StoredData | null = null;
+    const undo = new Map<string, string | null>();
+    const changeShadow = async (key: string, value: string | null) => {
+      const original = await AsyncStorage.getItem(key);
+      if (value === original) return;
+      undo.set(key, original);
+      if (value === null) await AsyncStorage.removeItem(key);
+      else await AsyncStorage.setItem(key, value);
+    };
+    let serialized: string | undefined;
     try {
       previous = await AsyncStorage.getItem(STORAGE_KEY);
-      if (previous !== expected) throw new StorageConflict();
+      if (expected !== undefined && previous !== expected) throw new StorageConflict();
       if (previous !== null) {
         try {
           validPrevious = decode(previous, '本地数据');
@@ -83,36 +137,50 @@ async function persist(data: StoredData, expected: string | null, recovery: bool
           if (!recovery) throw error;
         }
       }
-      assertWritable(validPrevious);
-      assertWritable(next);
+      assertWritable(validPrevious, previous);
       next.revision = (validPrevious?.revision ?? 0) + 1;
       if (!Number.isSafeInteger(next.revision)) throw new Error('记录版本已达上限，请先导出备份。');
-      if (previous && validPrevious?.schemaVersion === 1) await AsyncStorage.setItem(LEGACY_KEY, previous);
-      if (imported) await AsyncStorage.setItem(`${LEGACY_KEY}/import`, JSON.stringify(imported));
-      if (previous !== null) {
-        await AsyncStorage.setItem(validPrevious ? RECOVERY_STORAGE_KEY : CORRUPT_STORAGE_KEY, previous);
+      const raw = JSON.stringify(next);
+      const existing = validPrevious ? null : await findBackup();
+      const key = validPrevious ? (validPrevious.schemaVersion === 1 ? LEGACY_KEY : RECOVERY_STORAGE_KEY)
+        : existing?.key ?? (imported ? IMPORT_KEY : null);
+      const shadow = validPrevious ? previous : existing?.text ?? (imported ? JSON.stringify(validateStored(imported)) : null);
+      const corrupt = validPrevious ? null : previous;
+      if (process.env.EXPO_OS === 'android') {
+        const sizes = [raw, shadow, corrupt].map(value => byteLength(value ?? ''));
+        if (Math.max(...sizes) > ANDROID_ROW || Math.max(sizes[0], byteLength(previous ?? '')) + sizes[1] + sizes[2] > ANDROID_BUDGET) {
+          throw new Error(capacityError);
+        }
       }
-      if (await AsyncStorage.getItem(STORAGE_KEY) !== expected) throw new StorageConflict();
-    } catch (error) {
-      if (error instanceof StorageConflict) throw error;
-      throw new Error(`保存失败，未替换已有数据。${message(error)}`);
-    }
-    const serialized = JSON.stringify(next);
-    try {
+      // Reclaim obsolete copies before allocating a new one; the primary is still untouched.
+      for (const other of backupKeys) {
+        if (other !== key) await changeShadow(other, null);
+      }
+      if (validPrevious) await changeShadow(CORRUPT_STORAGE_KEY, null);
+      if (key) await changeShadow(key, shadow);
+      if (corrupt !== null) await changeShadow(CORRUPT_STORAGE_KEY, corrupt);
+      if (await AsyncStorage.getItem(STORAGE_KEY) !== previous) throw new StorageConflict();
+      serialized = raw;
       await AsyncStorage.setItem(STORAGE_KEY, serialized);
+      return { raw: serialized, data: next };
     } catch (error) {
-      // Some adapters can report failure after a write. Attempt to restore the prior value.
       try {
-        if (await AsyncStorage.getItem(STORAGE_KEY) === serialized) {
+        // Some adapters report failure after writing. Restore the primary before its shadows.
+        if (serialized !== undefined && await AsyncStorage.getItem(STORAGE_KEY) === serialized) {
           if (previous === null) await AsyncStorage.removeItem(STORAGE_KEY);
           else await AsyncStorage.setItem(STORAGE_KEY, previous);
         }
-      } catch {
-        throw new Error(`保存失败，无法确认本地状态，请勿关闭页面；请重试或使用恢复备份。${message(error)}`);
+        for (const [key, original] of Array.from(undo).reverse()) {
+          if (await AsyncStorage.getItem(key) === original) continue;
+          if (original === null) await AsyncStorage.removeItem(key);
+          else await AsyncStorage.setItem(key, original);
+        }
+      } catch (rollback) {
+        throw new Error(`保存失败，无法确认本地状态，请勿关闭页面；请重试或使用恢复备份。${message(error)} ${message(rollback)}`);
       }
+      if (error instanceof StorageConflict) throw error;
       throw new Error(`保存失败，已有数据已保留，请检查设备空间后重试。${message(error)}`);
     }
-    return { raw: serialized, data: next };
   };
   const operation = saveQueue.then(() =>
     typeof window !== 'undefined' && window.navigator?.locks
@@ -128,6 +196,6 @@ export function saveData(data: StoredData, expected: string | null) {
 }
 
 /** Call only after the user confirms an import or recovery replacement. */
-export function restoreData(data: StoredData, expected: string | null, imported?: AppData) {
+export function restoreData(data: StoredData, expected?: string | null, imported?: AppData) {
   return persist(data, expected, true, imported ?? (data.schemaVersion === 1 ? data : undefined));
 }

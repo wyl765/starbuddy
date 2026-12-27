@@ -13,43 +13,17 @@ import type {
   Task,
   TaskIcon,
 } from './types';
-import { getProgress } from './engine';
+import { firstUnfundedDate, getProgress } from './engine';
 import { toChild } from './migration';
 import { getCollection, isCollectionTheme } from './collections';
 
-export const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
-const MAX_HISTORY_YEARS = 20;
-const MAX_HISTORY_DAYS = MAX_HISTORY_YEARS * 366 + 1;
+import { byteLength, historyCutoff, MAX_BACKUP_BYTES, MAX_HISTORY_DAYS } from './storageLimits';
+export { MAX_BACKUP_BYTES } from './storageLimits';
 const MAX_TEMPLATES = 500;
 const MAX_REDEMPTIONS = 20_000;
 
 function invalid(path: string, reason: string): never {
   throw new Error(`数据校验失败：${path}${reason}`);
-}
-
-function byteLength(text: string): number {
-  let bytes = 0;
-  for (let index = 0; index < text.length; index += 1) {
-    const code = text.charCodeAt(index);
-    if (code < 0x80) {
-      bytes += 1;
-    } else if (code < 0x800) {
-      bytes += 2;
-    } else if (
-      code >= 0xd800 &&
-      code <= 0xdbff &&
-      index + 1 < text.length &&
-      text.charCodeAt(index + 1) >= 0xdc00 &&
-      text.charCodeAt(index + 1) <= 0xdfff
-    ) {
-      bytes += 4;
-      index += 1;
-    } else {
-      bytes += 3;
-    }
-    if (bytes > MAX_BACKUP_BYTES) return bytes;
-  }
-  return bytes;
 }
 
 export function checkSize(text: string, reserve = 0): void {
@@ -204,18 +178,8 @@ function validateLedger(data: AppData, today: string): void {
   const progress = getProgress(data, today);
   const { name } = getCollection(data);
   if (progress.balance < 0) invalid(`${name}账本`, `支出超过已获得的${name}`);
-  // Cancelled purchases may precede a corrected earning; only outstanding spending requires funding.
-  const cancelled = new Set(data.redemptions.filter((r) => r.refunded).map((r) => r.id));
-  let balance = 0;
-  let previousDate: string | null = null;
-  for (const entry of progress.entries) {
-    if (previousDate !== null && entry.date !== previousDate && balance < 0) {
-      invalid(`${name}账本`, `在 ${previousDate} 的支出超过已获得的${name}`);
-    }
-    if (!((entry.kind === 'redemption' || entry.kind === 'refund') && cancelled.has(entry.id.slice(entry.id.indexOf(':') + 1)))) balance += entry.amount;
-    previousDate = entry.date;
-  }
-  if (balance < 0) invalid(`${name}账本`, `支出超过已获得的${name}`);
+  const date = firstUnfundedDate(data, progress);
+  if (date) invalid(`${name}账本`, `在 ${date} 的支出超过已获得的${name}`);
 }
 
 /** Rebuild each supported field rather than trusting imported object shapes. */
@@ -239,13 +203,10 @@ function validateBook(input: unknown) {
   return { unlockedIds, equippedIds, openedCount, ...(last ? { lastOpenedId: unlockedIds[openedCount - 1] } : {}) };
 }
 
-export function validateData(input: unknown): AppData {
+export function validateData(input: unknown, mode: 'strict' | 'archive' = 'strict'): AppData {
   const now = new Date();
   const today = localDate(now);
-  const cutoffYear = now.getFullYear() - MAX_HISTORY_YEARS;
-  const cutoff = `${cutoffYear}-${pad(now.getMonth() + 1)}-${pad(
-    Math.min(now.getDate(), daysInMonth(cutoffYear, now.getMonth() + 1)),
-  )}`;
+  const cutoff = historyCutoff(today);
   let stringBytes = 0;
   const text = (value: unknown, path: string, maximum: number, nonempty = false): string => {
     if (typeof value !== 'string' || value.length > maximum) {
@@ -253,7 +214,7 @@ export function validateData(input: unknown): AppData {
     }
     if (nonempty && value.trim().length === 0) invalid(path, '不能为空');
     stringBytes += byteLength(value);
-    if (stringBytes > MAX_BACKUP_BYTES) invalid('数据', '超过 5 MB');
+    if (mode === 'strict' && stringBytes > MAX_BACKUP_BYTES) invalid('数据', '超过 5 MB');
     return value;
   };
   const id = (value: unknown, path: string): string => {
@@ -269,7 +230,7 @@ export function validateData(input: unknown): AppData {
   };
   const date = (value: unknown, path: string): string => {
     const result = calendarDate(value, path);
-    if (result < cutoff) invalid(path, '历史记录不能超过 20 年');
+    if (mode === 'strict' && result < cutoff) invalid(path, '历史记录不能超过 20 年');
     return result;
   };
   const penalty = (value: unknown, path: string): PenaltyRule => {
@@ -317,7 +278,7 @@ export function validateData(input: unknown): AppData {
   );
   const daySource = object(source.days, 'days');
   const dayKeys = Object.keys(daySource);
-  if (dayKeys.length > MAX_HISTORY_DAYS) invalid('days', '历史记录不能超过 20 年');
+  if (mode === 'strict' && dayKeys.length > MAX_HISTORY_DAYS) invalid('days', '历史记录不能超过 20 年');
   const days: Record<string, DayRecord> = {};
   for (const key of dayKeys) {
     date(key, 'days 的日期键');
@@ -398,6 +359,7 @@ export function validateData(input: unknown): AppData {
     'rewards',
   );
   const lastDay = dayKeys.reduce((last, key) => key > last ? key : last, startedOn > today ? startedOn : today);
+  if (mode === 'strict' && startedOn < historyCutoff(lastDay)) invalid('days', '历史记录不能超过 20 年');
   const redemptions = unique(
     array(source.redemptions, 'redemptions', MAX_REDEMPTIONS).map((value, index): Redemption => {
       const path = `redemptions[${index}]`;
@@ -467,12 +429,12 @@ export function validateData(input: unknown): AppData {
     settings: { penalty: penalty(settings.penalty, 'settings.penalty'), parentPinHash, goalRewardId, ...(experience ? { experience } : {}) },
   };
   // Reserve the compact envelope and the largest local revision, even for legacy imports.
-  checkSize(JSON.stringify({ ...data, revision: Number.MAX_SAFE_INTEGER }), envelopeBytes);
+  if (mode === 'strict') checkSize(JSON.stringify({ ...data, revision: Number.MAX_SAFE_INTEGER }), envelopeBytes);
   validateLedger(data, lastDay);
   return data;
 }
 
-export function validateFamily(input: unknown): FamilyData {
+export function validateFamily(input: unknown, mode: 'strict' | 'archive' = 'strict'): FamilyData {
   const fields = object(input, '家庭');
   const hasRevision = Object.hasOwn(fields, 'revision');
   const source = object(fields, '家庭', ['schemaVersion', 'settings', 'activeChildId', 'children', ...(hasRevision ? ['revision'] : []), ...capFields(fields)]);
@@ -485,7 +447,7 @@ export function validateFamily(input: unknown): FamilyData {
     if ('schemaVersion' in child || 'revision' in child) invalid('孩子', '含有家庭字段');
     const options = object(prefs, '孩子设置');
     if ('parentPinHash' in options) invalid('孩子设置', '不能包含家庭密码');
-    return toChild(validateData({ ...rest, schemaVersion: 1, settings: { ...options, parentPinHash: settings.parentPinHash } }), id);
+    return toChild(validateData({ ...rest, schemaVersion: 1, settings: { ...options, parentPinHash: settings.parentPinHash } }, mode), id);
   }), 'children');
   const activeChildId = source.activeChildId;
   if (typeof activeChildId !== 'string' || !children.some(c => c.id === activeChildId)) invalid('activeChildId', '必须指向现有孩子');
@@ -496,12 +458,12 @@ export function validateFamily(input: unknown): FamilyData {
     settings: { parentPinHash, muted: boolean(settings.muted, 'muted') },
     ...(hasRevision ? { revision: integer(source.revision, 'revision', 0, Number.MAX_SAFE_INTEGER) } : {}),
   };
-  checkSize(JSON.stringify({ ...result, revision: Number.MAX_SAFE_INTEGER }), envelopeBytes);
+  if (mode === 'strict') checkSize(JSON.stringify({ ...result, revision: Number.MAX_SAFE_INTEGER }), envelopeBytes);
   return result;
 }
 
-export function validateStored(input: unknown): StoredData {
-  return object(input, 'data').schemaVersion === 2 ? validateFamily(input) : validateData(input);
+export function validateStored(input: unknown, mode: 'strict' | 'archive' = 'strict'): StoredData {
+  return object(input, 'data').schemaVersion === 2 ? validateFamily(input, mode) : validateData(input, mode);
 }
 
 export function parseBackup(text: string): StoredData {
@@ -524,10 +486,8 @@ function backupEnvelope(data: StoredData | null) {
   return { format: 'little-stars-backup', version: data?.schemaVersion ?? 1, exportedAt: new Date().toISOString(), data };
 }
 
-const envelopeBytes = JSON.stringify(backupEnvelope(null)).length - 'null'.length;
+export const envelopeBytes = JSON.stringify(backupEnvelope(null)).length - 'null'.length;
 
 export function serializeBackup(data: StoredData): string {
-  const text = JSON.stringify(backupEnvelope(validateStored(data)));
-  checkSize(text);
-  return text;
+  return JSON.stringify(backupEnvelope(validateStored(data, 'archive')));
 }

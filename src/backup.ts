@@ -34,7 +34,7 @@ export async function hashPin(pin: string): Promise<string> {
 
 export async function exportBackup(data: FamilyData): Promise<'shared' | 'downloaded'> {
   const text = serializeBackup(data);
-  const filename = `little-stars-${new Date().toISOString().replace(/[:.]/g, '-')}-${exportSequence++}.json`;
+  const filename = `starbuddy-backup-${new Date().toISOString().replace(/[:.]/g, '-')}-${exportSequence++}.json`;
   try {
     if (Platform.OS === 'web') {
       const blob = new Blob([text], { type: 'application/json;charset=utf-8' });

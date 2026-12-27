@@ -1,0 +1,23 @@
+:root { color: #332742; background: #fff9ec; font: 107%/1.8 "Avenir Next", "PingFang SC", "Microsoft YaHei", sans-serif; }
+body { max-width: 41rem; margin: auto; padding: 1rem clamp(1.2rem, 5vw, 3rem) 4rem; }
+nav, footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+nav { padding: .5rem 0; border-bottom: 2px solid; }
+nav b { display: flex; align-items: center; gap: .6rem; letter-spacing: .04em; }
+nav b::before { content: "★"; background: #7053c7; color: #ffdb64; border-radius: 32%; font-size: 1.45rem; width: 2.1rem; text-align: center; line-height: 2.1rem; transform: rotate(-9deg); }
+a { color: #5841ab; text-underline-offset: .25em; font-weight: bold; }
+a:hover { text-decoration-thickness: 3px; }
+nav a, footer a { padding: .5rem 0; }
+#en:not(:target), #en:target + #zh { display: none; }
+header { position: relative; padding: clamp(2rem, 7vw, 4rem) 0 1.25rem; }
+header::after { content: "✦"; position: absolute; right: 5%; top: 1.7rem; color: #f6ad30; font-size: clamp(2rem, 9vw, 4rem); text-shadow: .45em -.22em #7053c7; }
+small { font: bold .8rem/1.5 "Trebuchet MS", sans-serif; color: #695680; letter-spacing: .08em; }
+h1 { font: bold clamp(2rem, 7vw, 3.6rem)/1.2 Georgia, "Songti SC", SimSun, serif; margin: .4rem 0 1rem; }
+header p { font-size: 1.14rem; }
+h2 { font-size: 1.12rem; line-height: 1.5; margin: 0 0 .5rem; }
+p { margin: 0; }
+section { border-top: 1px dashed #bcac98; padding: 1.4rem 0; }
+section p, li { color: #52475e; }
+ol { padding-left: 1.45rem; margin: .4rem 0 1rem; }
+li::marker { color: #6645b9; font-weight: bold; }
+aside { padding: .85rem 1rem; background: #ffedb6; border-left: 4px solid #e7951b; }
+footer { border-top: 2px solid; margin-top: 1rem; padding-top: 1rem; }

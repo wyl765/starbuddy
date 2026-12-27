@@ -26,10 +26,11 @@ test('计时只匹配当前快照，时长变化、删除、请假或打卡后�
   }
 });
 
-test('切换孩子后即使模板 ID、标题和时长相同也不复用计时', () => {
-  const first = createInitialData('小星').days[getToday()];
-  const second = createInitialData('小满').days[getToday()];
-  assert.deepEqual(first.tasks[0], second.tasks[0]);
-  assert.equal(timerTarget(second, first.tasks[0]), undefined);
-  assert.equal(timerTarget(second, second.tasks[0]), second.tasks[0]);
+test('保存后快照引用变化仍按任务 ID 找到最新对象，不串到同名任务', () => {
+  const day = createInitialData('小星').days[getToday()];
+  const selected = day.tasks[0];
+  const other = { ...selected, id: 'other' };
+  const fresh = { ...selected, title: '新名字' };
+  assert.equal(timerTarget({ ...day, tasks: [other, fresh] }, selected), fresh);
+  assert.equal(timerTarget({ ...day, tasks: [other] }, selected), undefined);
 });
