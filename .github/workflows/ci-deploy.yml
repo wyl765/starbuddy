@@ -1,0 +1,86 @@
+name: CI & Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:coverage
+      - name: 写入文件级覆盖率
+        if: always() && hashFiles('coverage/coverage-summary.json') != ''
+        run: node scripts/coverage-summary.mjs
+      - run: npm run build:web
+      - name: 检查 Pages 文件与资源
+        working-directory: web-build
+        run: |
+          test -f .nojekyll
+          for file in index.html privacy.html support.html family.css manifest.webmanifest; do
+            test -s "$file"
+          done
+          node --input-type=module <<'NODE'
+          import { readFileSync, statSync } from 'node:fs';
+          import assert from 'node:assert/strict';
+          const manifest = JSON.parse(readFileSync('manifest.webmanifest', 'utf8'));
+          const prefix = '/starbuddy/';
+          assert.equal(manifest.scope, prefix);
+          assert.equal(manifest.start_url, prefix);
+          const html = readFileSync('index.html', 'utf8');
+          const assets = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]);
+          assert(assets.some(path => path.endsWith('.js')));
+          for (const path of [...assets, ...manifest.icons.map(icon => icon.src)]) {
+            assert(path.startsWith(prefix) && statSync(path.slice(prefix.length)).size > 0, path);
+          }
+          NODE
+          sha256sum index.html privacy.html support.html
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: 导出并检查 iOS 和 Android Hermes 字节码
+        run: |
+          for platform in ios android; do
+            out="$RUNNER_TEMP/$platform"
+            npx expo export --platform "$platform" --output-dir "$out"
+            bundle=$(jq -er --arg p "$platform" '.fileMetadata[$p].bundle' "$out/metadata.json")
+            [[ "$bundle" == *.hbc ]]
+            test "$(od -An -N8 -tx1 "$out/$bundle" | tr -d ' ')" = c61fbc03c103191f
+          done
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: web-build
+
+  deploy-pages:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

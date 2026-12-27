@@ -11,6 +11,12 @@ function localDate(value: Date): string {
 }
 
 const today = localDate(new Date());
+test('拒绝包含额外数组属性或未知奖励图标的家庭记录', () => {
+  const data = createInitialData('小星', today);
+  assert.throws(() => validateData({ ...data, tasks: Object.assign([...data.tasks], { extra: true }) }), /不支持的属性/);
+  assert.throws(() => validateData({ ...data, rewards: [{ ...data.rewards[0], icon: 'unknown' }] }), /不是有效的奖励图标/);
+});
+
 test('旧奖励和上限导入后只结算一次，追加、备份和撤销不丢账', () => {
   for (const [fields, amount] of [
     [{ bonusReason: '帮忙' }, 1], [{ praiseAwarded: true }, 1], [{ extraStar: true }, 1],

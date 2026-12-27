@@ -50,7 +50,7 @@ test('390px · 英文引导、计时打卡、盲盒装饰、账本、家长和�
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     if (process.env.I18N_SHOTS) await page.screenshot({ path: join(process.env.I18N_SHOTS, `${name}.png`), animations: 'disabled' });
   };
-  await page.goto('/');
+  await page.goto('./');
   await page.getByPlaceholder('What should we call you?').fill('Mia');
   await button('切换到中文').click();
   await expect(page.getByPlaceholder('怎样称呼你？')).toHaveValue('Mia');
@@ -150,14 +150,14 @@ test('390px · 英文引导、计时打卡、盲盒装饰、账本、家长和�
 test('旧家庭跟随系统，英文界面保留原有中文任务和昵称', async ({ page }) => {
   const family = migrate(createInitialData('乐乐'));
   await page.addInitScript(({ key, family }) => localStorage.setItem(key, JSON.stringify(family)), { key, family });
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.getByText(/Hi, 乐乐/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Complete: 阅读时光' })).toBeVisible();
 });
 
 test('浏览器首选语言优先于 language，英文快速体验在中文环境下保持偏好', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'languages', { value: ['zh-Hans', 'en-US'] }));
-  await page.goto('/');
+  await page.goto('./');
   await page.getByRole('button', { name: 'Switch to English' }).click();
   await page.getByRole('button', { name: 'Quick start' }).click();
   await expect(page.getByRole('button', { name: 'Complete: Read a book' })).toBeVisible();

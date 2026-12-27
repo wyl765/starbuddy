@@ -27,8 +27,10 @@
     "@playwright/test": "^1.64.1",
     "@types/node": "^26.6.5",
     "@types/react": "~19.3.0",
+    "c8": "12",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
+    "sirv": "3",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3"
   },
@@ -40,12 +42,23 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/*.test.ts",
+    "test:coverage": "c8 node --import tsx --test \"src/*.test.ts\"",
     "test:e2e": "playwright test",
     "build:web": "expo export --platform web --output-dir web-build",
     "postbuild:web": "node scripts/finish-web.mjs",
     "build:android": "expo run:android --variant release",
     "build:ios": "expo run:ios --configuration Release",
     "lint": "expo lint"
+  },
+  "c8": {
+    "all": true,
+    "check-coverage": true,
+    "lines": 69,
+    "branches": 88,
+    "functions": 89,
+    "include": ["src/**/*.ts"],
+    "exclude": ["**/*.test.ts", "**/*.d.ts", "src/types.ts"],
+    "reporter": ["text", "json-summary"]
   },
   "private": true
 }

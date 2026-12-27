@@ -109,8 +109,7 @@ npm run build:ios
 # Android SDK + JDK + 已配置的模拟器/设备
 npm run build:android
 
-# GitHub Pages：将 web-build/ 全部内容（包括 .nojekyll）发布到 gh-pages 根目录
-# npm run build:web 使用 /starbuddy/，本地开发和 E2E 仍使用 /
+# GitHub Pages 和 E2E 使用 /starbuddy/，本地开发仍使用 /
 npm run build:web
 ```
 
@@ -134,13 +133,17 @@ EAS 的 `development` 使用开发客户端，`preview` 用于 iOS 模拟器和 
 
 ## 开发与验收
 
+[CI & Pages](https://github.com/wyl765/starbuddy/actions/workflows/ci-deploy.yml) 在推送到 `main`、向 `main` 发起 PR 和手动运行时触发。同一 ref 串行发布，PR 更新会取消旧检查。Ubuntu 使用 Node.js 26 和 `npm ci`，依次检查类型、lint、单测覆盖率、Web 生产资源、Chromium 全量回归和 iOS/Android Hermes 字节码。只有非 PR 的 `main` 全绿才通过 `github-pages` 环境发布同一份 `web-build/` 到[星伴](https://wyl765.github.io/starbuddy/)。Pages 的 Source 选择 GitHub Actions，不再推送 `gh-pages`。
+
+`npm run test:coverage` 使用 c8/V8 统计 `src/**/*.ts`（不含测试、声明和纯类型 `types.ts`），包含未加载的模块；不计 TSX 界面、构建产物或 E2E 执行。全局行、分支、函数底线分别为 69%、88%、89%，低于任一项即失败。终端和 Actions Summary 显示逐文件明细，原始汇总在 `coverage/coverage-summary.json`。本地 E2E 要先重新构建，Playwright 会在 `127.0.0.1:8189/starbuddy/` 启动静态服务；Linux 首次运行可用 `npx playwright install --with-deps chromium`。
+
 ```bash
 npx expo lint
 npm run typecheck
-npm test
+npm run test:coverage
 npx playwright install chromium
-npm run test:e2e
 npm run build:web
+npm run test:e2e
 npx expo export --platform ios --platform android --output-dir dist-native
 ```
 

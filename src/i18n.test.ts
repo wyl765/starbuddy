@@ -1,11 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { collections, defaultExperience } from './collections';
-import { getLanguage, resolveLanguage, setLanguage, subscribeLanguage, systemLocale } from './i18n';
+import { displayDate, getLanguage, resolveLanguage, setLanguage, subscribeLanguage, systemLocale } from './i18n';
+import { backupTip, installSteps } from './pwaInstall';
 import { createOnboardingData } from './onboarding';
 import { migrate, updateActive } from './migration';
 import { parseBackup, serializeBackup, validateFamily } from './validation';
 import { rarities, series, stickers } from './stickers';
+
+test('切换语言后安装引导、备份提醒和跨年日期即时更新', context => {
+  context.after(() => setLanguage('zh'));
+  setLanguage('en');
+  assert.equal(displayDate('2026-01-01'), 'Jan 1, 2026');
+  assert.match(installSteps.ios[1], /Add to Home Screen/);
+  assert.match(installSteps.wechat[0], /Default Browser/);
+  assert.match(installSteps.menu[1], /Install app/);
+  assert.match(backupTip(), /export a backup/);
+  setLanguage('zh');
+  assert.equal(displayDate('2026-01-01'), '2026-01-01');
+  assert.match(installSteps.ios[1], /添加到主屏幕/);
+});
 
 test('浏览器首选语言优先；原生忽略浏览器语言，使用 Intl', () => {
   const browser = { languages: ['zh-Hant-TW', 'en-US'], language: 'en-GB' };

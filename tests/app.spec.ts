@@ -29,7 +29,7 @@ async function start(page: Page) {
   await page.addInitScript(({ key, data }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(data));
   }, { key, data: createInitialData('小星') });
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.getByText('今日小任务', { exact: true })).toBeVisible();
 }
 async function unlock(page: Page) {
@@ -61,7 +61,7 @@ test.describe('装到桌面', () => {
         Object.defineProperty(navigator, 'userAgent', { value: `Mozilla/5.0 (iPhone) ${browser}/18` });
         localStorage.setItem(key, JSON.stringify(family));
       }, { key, family, browser });
-      await page.goto('/');
+      await page.goto('./');
       await expect(install(page)).toBeInViewport();
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       const shot = async (name: string) => {
@@ -141,7 +141,7 @@ test.describe('FRE / P0', () => {
 
   test('手机建档按勾选初始化，导览可完成、重看和跳过', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
+    await page.goto('./');
     await page.getByLabel('孩子的名字或昵称').fill('小满');
     await page.getByText('欢迎来到星伴').click();
     await capture(page, '01-认识星伴');
@@ -183,7 +183,7 @@ test.describe('FRE / P0', () => {
     day.completedIds = ['reading', 'english', 'exercise'];
     await page.addInitScript(({ key, data }) => localStorage.setItem(key, JSON.stringify(data)), { key, data });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
+    await page.goto('./');
     await expect(page.getByText(/今日必做 3\/3 · 已获/)).toBeVisible();
     await expect(page.getByText('额外挑战 0/1 · 自愿参加')).toBeVisible();
     await expect(page.getByRole('progressbar', { name: '今日能量' })).toHaveAttribute('aria-valuemax', '3');
@@ -193,7 +193,7 @@ test.describe('FRE / P0', () => {
   test('多标签同步，错过通知的旧标签也不能覆盖新记录', async ({ page, context }) => {
     await start(page);
     const other = await context.newPage();
-    await other.goto('/');
+    await other.goto('./');
     await expect(other.getByText('今日小任务')).toBeVisible();
     await page.getByRole('button', { name: '完成阅读时光', exact: true }).click();
     await expect(other.getByRole('button', { name: '取消完成阅读时光' })).toBeVisible();
@@ -244,7 +244,7 @@ test('390px 双孩：添加、秒切、独立打卡、全家备份与 PIN 删除
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     if (process.env.FAMILY_SHOTS) await page.screenshot({ path: join(process.env.FAMILY_SHOTS, `${name}.png`), animations: 'disabled' });
   };
-  await page.goto('/');
+  await page.goto('./');
   await settings(page);
   await expect(button('删除小满')).toBeDisabled();
   await button('添加孩子').click();
@@ -337,7 +337,7 @@ test('sound preview plays a decoded local clip after a gesture without browser e
       if (this.buffer && this.buffer.length > 1 && this.context.state === 'running') performance.mark('clip-start');
     };
   });
-  await page.goto('/');
+  await page.goto('./');
   await page.getByRole('button', { name: '快速体验' }).click();
   await expect(page.getByText('今日小任务')).toBeVisible();
   const plays = () => page.evaluate(() => performance.getEntriesByName('clip-start').length);
@@ -365,7 +365,7 @@ test('旧静音键与家庭冲突时以家庭为准，恢复挂起仍可用媒�
       return play.call(this);
     };
   }, { key, family: migrate(createInitialData('小星')) });
-  await page.goto('/');
+  await page.goto('./');
   const plays = () => page.evaluate(() => performance.getEntriesByName('wav-playing').length);
   await page.getByRole('button', { name: '试听音效' }).click();
   await expect(page.getByText('♫ 试听中')).toBeVisible();
@@ -515,12 +515,12 @@ test('同任务 ID 换娃从头计时，静音期间无计时音，支持直接�
       start.apply(this, args);
     };
   }, { key, family });
-  await page.goto('/');
+  await page.goto('./');
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
   await click('计时：阅读时光');
   await click('开始计时');
   const other = await context.newPage();
-  await other.goto('/');
+  await other.goto('./');
   await other.getByRole('button', { name: '切换到小满' }).click();
   await expect(page.getByText('暂停', { exact: true })).toHaveCount(0);
   await other.close();
@@ -562,7 +562,7 @@ test('390px 盲盒：历史进度、开箱揭晓、贴到首页、刷新和取�
     if (process.env.STICKER_SHOTS) await page.screenshot({ path: join(process.env.STICKER_SHOTS, `${name}.png`), animations: 'disabled' });
   };
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
-  await page.goto('/');
+  await page.goto('./');
   const tops = await Promise.all(['贴纸本', '装扮我的小世界', '关闭音效', '试听音效'].map(async name => {
     await expect(button(name)).toBeInViewport({ ratio: 1 });
     return (await button(name).boundingBox())!.y;
@@ -607,7 +607,7 @@ test('最后一张隐藏彩蛋：减少动效直接揭晓，大满贯后不再�
   data.settings.experience = { collection: 'star', companionName: '', reduceMotion: true };
   data.stickerBook = { unlockedIds: stickers.filter(s => s.id !== 'deer').map(s => s.id), equippedIds: [], openedCount: 23 };
   await page.addInitScript(({ key, data }) => localStorage.setItem(key, JSON.stringify(data)), { key, data });
-  await page.goto('/');
+  await page.goto('./');
   await page.getByRole('button', { name: '贴纸本' }).click();
   await page.getByRole('button', { name: /可拆/ }).click();
   await expect(page.getByTestId('unwrapping')).toHaveCount(0);
@@ -620,7 +620,7 @@ test('最后一张隐藏彩蛋：减少动效直接揭晓，大满贯后不再�
 
 test('first launch asks for a nickname before creating data and remembers it after reload', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.getByText('欢迎来到星伴', { exact: true })).toBeVisible();
   const name = page.getByLabel('孩子的名字或昵称', { exact: true });
   await expect(name).toHaveValue('');
@@ -647,7 +647,7 @@ test('first launch asks for a nickname before creating data and remembers it aft
 });
 
 test('a failed first save preserves the nickname and allows retry without entering the home screen', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.getByText('欢迎来到星伴', { exact: true })).toBeVisible();
   await page.getByLabel('孩子的名字或昵称', { exact: true }).fill('小芽');
   await page.evaluate((k) => {
@@ -674,7 +674,7 @@ test('a failed first save preserves the nickname and allows retry without enteri
 test('first launch can restore a backup without creating a temporary profile', async ({ page }) => {
   const backup = createInitialData('小果');
   backup.days[getToday()].completedIds = backup.days[getToday()].tasks.map((task) => task.id);
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.getByText('欢迎来到星伴', { exact: true })).toBeVisible();
   const choose = async () => {
     const chooser = page.waitForEvent('filechooser');
@@ -697,7 +697,7 @@ test('existing records including the old default nickname are not reset or sent 
   const existing = createInitialData('小宇');
   existing.days[getToday()].completedIds = ['reading'];
   await page.addInitScript(({ key, existing }) => localStorage.setItem(key, JSON.stringify(existing)), { key, existing });
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.getByText('你好，小宇', { exact: false })).toBeVisible();
   await expect(page.getByText('欢迎来到星伴', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '取消完成阅读时光', exact: true })).toBeVisible();
@@ -817,7 +817,7 @@ test.describe('永久删除任务', () => {
     const shot = async (name: string) => {
       if (process.env.DELETE_SHOTS) await page.screenshot({ path: join(process.env.DELETE_SHOTS, name), animations: 'disabled' });
     };
-    await page.goto('/');
+    await page.goto('./');
     await expect(button('完成阅读时光')).toBeVisible();
     await settings(page);
     await button('管理阅读时光').click();
@@ -859,7 +859,7 @@ test.describe('永久删除任务', () => {
     day.tasks = day.tasks.slice(0, 1);
     day.completedIds = ['reading'];
     await page.addInitScript(({ key, data }) => localStorage.setItem(key, JSON.stringify(data)), { key, data });
-    await page.goto('/');
+    await page.goto('./');
     await expect(page.getByText(/今日必做 1\/1/)).toBeVisible();
     await settings(page);
     for (const name of ['管理阅读时光', '删除这项任务', '确认删除']) await page.getByRole('button', { name, exact: true }).click();
@@ -1130,7 +1130,7 @@ test('超二十年的家庭记录可只读浏览并完整导出，不改写原�
   family.children.push(toChild(createInitialData('小满'), 'second'));
   const raw = JSON.stringify(family);
   await page.addInitScript(({ key, raw }) => localStorage.setItem(key, raw), { key, raw });
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.getByText('家庭记录已进入只读模式')).toBeVisible();
   await expect(page.getByText(/未完成 · 阅读时光/)).toBeVisible();
   await page.getByRole('button', { name: '切换到小满' }).click();
@@ -1160,7 +1160,7 @@ for (const source of ['安全副本', '旧版文件']) {
       };
     }, { key, initial });
     await page.setViewportSize({ width: 390, height: 600 });
-    await page.goto('/');
+    await page.goto('./');
     await expect(page.getByText('记录暂时无法打开')).toBeVisible();
     if (source === '安全副本') {
       await page.getByRole('button', { name: '从本机安全副本恢复' }).click();
@@ -1184,7 +1184,7 @@ test('corrupt local data is never overwritten; confirmed recovery restores snaps
     localStorage.setItem(key, 'BROKEN');
     localStorage.setItem('@little-stars/recovery/v1', JSON.stringify(backup));
   }, { key, backup });
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.getByText('记录暂时无法打开', { exact: true })).toBeVisible();
   expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBe('BROKEN');
   await page.getByRole('button', { name: '从本机安全副本恢复', exact: true }).click();
@@ -1249,7 +1249,7 @@ test('one collection choice pairs a companion, customizes without parent access,
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+  await page.goto('./');
   await page.getByLabel('孩子的名字或昵称', { exact: true }).fill('小芽');
   await expect(page.getByRole('radio')).toHaveCount(6);
   await page.getByRole('radio', { name: '收集小红花', exact: true }).click();
@@ -1317,7 +1317,7 @@ for (const { collection, label, buddy, unit, width, height } of [
       if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(legacy));
     }, { key, legacy });
     await page.setViewportSize({ width, height });
-    await page.goto('/');
+    await page.goto('./');
     await expect(page.getByText('小花精灵陪着你', { exact: true })).toBeVisible();
     const before = await saved(page);
     const artwork = (name: string) => page.getByRole('button', { name: `和${name}击掌`, exact: true }).locator('svg *').evaluateAll((elements) => elements.map((el) => ({

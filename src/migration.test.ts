@@ -39,6 +39,18 @@ test('同 ID 任务互不影响，切换后保留两个账本和独立心愿', (
   assert.equal(getProgress(childData({ ...restored, activeChildId: 'first' })).balance, 2);
 });
 
+test('旧家庭只补缺失的贴纸本，不清空其他孩子的收藏或账本', () => {
+  const family = migrate(history());
+  family.children[0].stickerBook = { unlockedIds: ['rocket'], equippedIds: ['rocket'], openedCount: 1 };
+  const second = toChild(createInitialData('小溪'), 'second');
+  family.children.push(second);
+  Reflect.deleteProperty(second, 'stickerBook');
+  const restored = migrate(family);
+  assert.deepEqual(restored.children[0], family.children[0]);
+  assert.deepEqual(restored.children[1].stickerBook, { unlockedIds: [], equippedIds: [], openedCount: 0 });
+  assert.throws(() => childData(restored, 'missing'), /孩子档案不存在/);
+});
+
 test('非当前孩子也参与回拨检查和跨日补齐', () => {
   const family = migrate(history());
   family.children.push(toChild(createInitialData('小溪', addDays(today, 1)), 'second'));

@@ -17,6 +17,21 @@ function memoryStore(t: TestContext) {
   return records;
 }
 
+test('写入后报错且回滚失败时提示状态未知，后续可重新读取并保存', async t => {
+  const records = memoryStore(t);
+  t.mock.method(AsyncStorage, 'setItem', async (key: string, value: string) => {
+    records.set(key, value);
+    throw new Error('write error');
+  }, { times: 1 });
+  t.mock.method(AsyncStorage, 'removeItem', async () => {
+    throw new Error('rollback error');
+  }, { times: 1 });
+  await assert.rejects(saveData(createInitialData('小星'), null), /无法确认本地状态.*write error rollback error/);
+  const snapshot = await readSnapshot();
+  assert.ok(snapshot.data);
+  assert.equal((await saveData(snapshot.data, snapshot.raw)).data.revision, 2);
+});
+
 test('同一快照只允许一次写入，替换和损坏恢复也必须在锁内比较', async (t) => {
   const records = new Map<string, string>();
   let locked = false;
