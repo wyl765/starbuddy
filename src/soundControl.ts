@@ -19,7 +19,9 @@ export function soundControl(storage: {
   let attempt = 0;
   let error = '';
   const listeners = new Set<() => void>();
-  const update = (message = '') => {
+  let playbackFailed = false;
+  const update = (message = '', playback = false) => {
+    playbackFailed = playback;
     error = message;
     listeners.forEach(fn => fn());
   };
@@ -38,8 +40,9 @@ export function soundControl(storage: {
     },
     isMuted: () => muted,
     error: () => error,
+    playbackFailed: () => playbackFailed,
     unlock(enabling = false) {
-      if (!muted || enabling) void player.unlock?.().catch(() => update(t('请点试听重新启用音效', 'Tap Test to turn sound back on.')));
+      if (!muted || enabling) void player.unlock?.().catch(() => update(t('请点试听重新启用音效', 'Tap Test to turn sound back on.'), true));
     },
     mute(value: boolean) {
       changed = true;
@@ -55,11 +58,11 @@ export function soundControl(storage: {
       if (muted) return;
       const id = ++attempt;
       return player.play(sound).then(() => {
-        if (id === attempt && error.startsWith(t('播放', 'Playback'))) update();
+        if (id === attempt && playbackFailed) update();
       }, reason => {
         if (id === attempt) update(!web ? t('播放失败，请检查设备媒体音量和音频输出，再点试听。', 'Playback failed. Check your volume and audio output, then tap Test.') : reason?.name === 'NotAllowedError'
           ? t('播放被浏览器阻止，请允许此网站播放声音后再点试听。', 'Playback blocked. Allow sound for this site, then tap Test.')
-          : t('播放失败，请检查媒体音量和网站声音权限，再点试听。', 'Playback failed. Check your volume and site permissions, then tap Test.'));
+          : t('播放失败，请检查媒体音量和网站声音权限，再点试听。', 'Playback failed. Check your volume and site permissions, then tap Test.'), true);
       });
     },
   };

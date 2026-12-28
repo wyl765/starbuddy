@@ -66,6 +66,7 @@ test('unavailable storage or platform player does not break interactions', async
   assert.match(control.error(), /读取/);
   await control.mute(false);
   assert.match(control.error(), /保存/);
+  assert.equal(control.playbackFailed(), false);
   await control.play('tap');
   assert.match(control.error(), /播放/);
   assert.doesNotMatch(control.error(), /网站|浏览器|标签页/);
@@ -74,6 +75,22 @@ test('unavailable storage or platform player does not break interactions', async
   }, true);
   await web.play('tap');
   assert.match(web.error(), /网站/);
+});
+
+test('试听被阻止后重试成功清除提示', async () => {
+  let blocked = true;
+  const control = soundControl({ getItem: async () => null, setItem: async () => {} }, {
+    async play() { if (blocked) throw new DOMException('blocked', 'NotAllowedError'); },
+    stop() {},
+  }, true);
+  await control.ready;
+  await control.play('chirp');
+  assert.match(control.error(), /播放被浏览器阻止/);
+  assert.equal(control.playbackFailed(), true);
+  blocked = false;
+  await control.play('chirp');
+  assert.equal(control.error(), '');
+  assert.equal(control.playbackFailed(), false);
 });
 
 test('冷启动可立即播放，迟到的旧静音偏好不能覆盖新选择', async () => {

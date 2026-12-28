@@ -25,7 +25,6 @@ import { stickerRule } from './src/stickers';
 import RewardsScreen from './src/screens/RewardsScreen';
 import HistoryScreen from './src/screens/HistoryScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
-import { appendMissingHabits } from './src/ageTemplates';
 import WelcomeScreen from './src/screens/WelcomeScreen';
 import ExperienceEditor from './src/components/ExperienceEditor';
 import { CompanionArt } from './src/components/CompanionArt';
@@ -317,6 +316,11 @@ function StarApp({ store }: { store: ReturnType<typeof useAppData> }) {
     </ScrollView>{noticeView}{dialog?.kind === 'gate' && dialogView()}</SafeAreaView>;
   }
   const selectedDate = data.days[date] ? date : data.days[getToday()] ? getToday() : data.startedOn;
+  const setMuted = (muted: boolean) => {
+    if (!muted) sound.unlock(true);
+    void store.updateFamily(f => ({ ...f, settings: { ...f.settings, muted } }))
+      .then(() => { if (!muted) sound.play('chirp'); }).catch(e => showNotice(e.message, true));
+  };
   const restToday = () => {
     cancelFeedback();
     guard(() => setDialog({ kind: 'rest', date: getToday() }));
@@ -380,16 +384,12 @@ function StarApp({ store }: { store: ReturnType<typeof useAppData> }) {
           <View key={family.activeChildId} style={{ maxWidth: 1240, width: '100%', alignSelf: 'center' }}>
             {!!store.error && <View style={[common.error, { marginBottom: 18 }]}><Txt color={theme.red}>{store.error}</Txt><Button label={t('重新读取', 'Try again')} variant="ghost" onPress={() => void store.load()} /></View>}
             {!!store.capacityWarning && <View style={common.hint}><Txt>{store.capacityWarning}</Txt><Button label={t('立即导出备份', 'Back up now')} disabled={transferBusy} variant="ghost" onPress={() => guard(() => void exportFile())} /></View>}
-            {tab === 'today' && <TodayScreen speechEnabled={family.settings.speechEnabled} saveBook={store.commit} key={`${store.family?.activeChildId}:${selectedDate}:${store.syncEpoch}`} onMute={muted => {
-              if (!muted) sound.unlock(true);
-              void store.updateFamily(f => ({ ...f, settings: { ...f.settings, muted } }))
-                .then(() => { if (!muted) sound.play('chirp'); }).catch(e => showNotice(e.message, true));
-            }} guide={tourStep === 0 && guide} data={data} date={selectedDate} parent={parent} saving={store.saving} reducedMotion={reducedMotion} feedback={feedback?.date === selectedDate ? feedback : null} onCustomize={() => { cancelFeedback(); setDialog({ kind: 'experience' }); }} onDate={(next) => { cancelFeedback(); setDate(next); }} onToggle={(id) => completeTask(id, selectedDate)}
+            {tab === 'today' && <TodayScreen speechEnabled={family.settings.speechEnabled} saveBook={store.commit} key={`${store.family?.activeChildId}:${selectedDate}:${store.syncEpoch}`} onMute={setMuted} guide={tourStep === 0 && guide} data={data} date={selectedDate} parent={parent} saving={store.saving} reducedMotion={reducedMotion} feedback={feedback?.date === selectedDate ? feedback : null} onCustomize={() => { cancelFeedback(); setDialog({ kind: 'experience' }); }} onDate={(next) => { cancelFeedback(); setDate(next); }} onToggle={(id) => completeTask(id, selectedDate)}
               onExcuse={(id) => guard(() => { cancelFeedback(); act((d) => setTaskExcused(d, selectedDate, id, !d.days[selectedDate].excusedIds.includes(id)), t('单项请假已更新。', 'Task status updated.')); })} onUndoBonus={undoBonus} onBonus={() => { cancelFeedback(); guard(() => setDialog({ kind: 'bonus', date: selectedDate })); }} onRest={() => { cancelFeedback(); guard(() => setDialog({ kind: 'rest', date: selectedDate })); }} onRewards={() => navigate('rewards')} onManage={() => navigate('settings')} onHistory={() => navigate('history')} />}
             {tab === 'rewards' && <RewardsScreen data={data} parent={parent} onEdit={editReward} onRedeem={redeem} onGoal={(id) => act((d) => ({ ...d, settings: { ...d.settings, goalRewardId: id } }), t('小心愿已经设好了，一起加油！', 'Wish set. Let’s go!'))} onRefund={refund} />}
             {tab === 'history' && <HistoryScreen data={data} onRest={restToday} onUndoBonus={parent ? undoBonus : undefined} onSelectDate={(d) => { setDate(d); navigate('today'); }} />}
             {tab === 'settings' && parent && <SettingsScreen onRest={restToday} family={family} updateFamily={store.updateFamily} data={data}
-              onAppendTemplate={() => store.commit(current => appendMissingHabits(current))} onReplay={() => {
+              onMute={setMuted} onReplay={() => {
               lock(); setDate(getToday()); setTourStep(0); setReplaying(true); navigate('today');
             }} onTask={editTask} onDeleteTask={confirmDeleteTask} onRules={() => setDialog({ kind: 'rules' })} onExport={() => void exportFile()} onImport={() => void importFile()} onPin={() => setDialog({ kind: 'pin' })} onLock={lock} busy={transferBusy || store.saving} />}
           </View>

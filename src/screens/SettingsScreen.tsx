@@ -6,48 +6,68 @@ import { sound } from '../chime';
 import { expo } from '../../app.json';
 import { taskMeta, theme } from '../theme';
 import type { AppData, Task } from '../types';
-import { Button, Card, Icon, IconButton, Toggle, Txt, common } from '../components/ui';
+import { Button, Card, Icon, Toggle, Txt, common } from '../components/ui';
 import { getCollection, getExperience } from '../collections';
-import { Collectible, CompanionArt } from '../components/CompanionArt';
+import { Collectible } from '../components/CompanionArt';
 import { stickerRule } from '../stickers';
 import { FamilyManager, type FamilyProps } from '../components/Family';
-import { TemplateSettings } from '../components/AgeTemplates';
 
-function SoundSettings({ family, updateFamily, busy }: FamilyProps & { busy: boolean }) {
+type SoundProps = FamilyProps & { busy: boolean; onMute: (muted: boolean) => void };
+
+function SoundSettings({ family, updateFamily, busy, onMute }: SoundProps) {
   const [saveError, setSaveError] = React.useState('');
   const muted = React.useSyncExternalStore(sound.subscribe, sound.isMuted);
   const error = React.useSyncExternalStore(sound.subscribe, sound.error);
   const preview = React.useRef(0);
+  const [tested, setTested] = React.useState(false);
+  const effects = t('打卡与互动音效', 'Check-in and interaction sounds');
+  const speech = t('任务语音朗读按钮', 'Read-aloud buttons');
+  const hint = t('在任务卡上显示小喇叭', 'Show a speaker on task cards');
   const samples = ['chirp','combo4','jar','purr','victory','cheer'] as const;
-  return <Card style={{gap:8}}>
+  return <Card style={{ padding: 16, gap: 8 }}>
+    <Txt size={18} weight="700">{t('声音','Sound')}</Txt>
     <View style={common.between}>
-      <Txt size={18} weight="700">{t('声音','Sound')}</Txt>
-      <Pressable accessibilityRole="button" disabled={muted} accessibilityState={{disabled:muted}}
-        style={[common.row,{gap:8,minHeight:44,paddingHorizontal:16,borderRadius:22,backgroundColor:theme.purpleLight,opacity:muted?.55:1}]}
-        onPress={() => sound.play(samples[preview.current++ % samples.length])}>
-        <Icon name="volume-2"/><Txt weight="700">{t('试听音效','Test sound')}</Txt>
-      </Pressable>
-    </View>
-    {muted ? <Txt size={13}>{t('请先在伙伴旁开启音效。','Turn sound on next to your buddy first.')}</Txt>
-      : Platform.OS === 'web' && <Txt size={13} color={theme.muted}>{soundHint()}</Txt>}
-    {!!error && <Txt accessibilityRole="alert" color={theme.red}>{error}</Txt>}
-    <Toggle label={t('任务语音朗读按钮', 'Read-aloud buttons')} disabled={busy}
-      hint={t('轻点小喇叭，听任务名称和说明。需设备有对应的本地语音。', 'Tap a speaker to hear the task and its notes. Requires an installed voice.')}
-      value={family.settings.speechEnabled ?? true} onValueChange={speechEnabled => {
-        setSaveError('');
-        void updateFamily(f => ({ ...f, settings: { ...f.settings, speechEnabled } }))
-          .catch((e: unknown) => setSaveError(e instanceof Error ? e.message : t('无法保存朗读设置。', 'Couldn’t save read-aloud settings.')));
+      <View style={[common.row, { flex: 1, flexWrap: 'wrap', columnGap: 8 }]}>
+        <Txt weight="600">{effects}</Txt>
+        <Pressable accessibilityRole="button" disabled={muted} accessibilityState={{ disabled: muted }}
+          style={[common.row, { gap: 4, minHeight: 44, opacity: muted ? 0.55 : 1 }]}
+          onPress={() => {
+            setTested(true);
+            void sound.play(samples[preview.current++ % samples.length]);
+          }}>
+          <Icon name="volume-2" size={15} color={theme.purpleDark} />
+          <Txt size={13} weight="700" color={theme.purpleDark}>{t('试听音效','Test sound')}</Txt>
+        </Pressable>
+      </View>
+      <Toggle label={effects} value={!muted} disabled={busy} onValueChange={enabled => {
+        setTested(false);
+        onMute(!enabled);
       }} />
+    </View>
+    {!!error && (tested || !sound.playbackFailed()) && <Txt accessibilityRole="alert" color={theme.red} size={13}>
+      {error}{tested && Platform.OS === 'web' && sound.playbackFailed() ? ` ${soundHint()}` : ''}
+    </Txt>}
+    <View style={[common.between, { borderTopWidth: 1, borderColor: theme.line, paddingTop: 8 }]}>
+      <View style={{ flex: 1 }}>
+        <Txt weight="600">{speech}</Txt>
+        <Txt size={12} color={theme.muted}>{hint}</Txt>
+      </View>
+      <Toggle label={speech} disabled={busy} hint={hint}
+        value={family.settings.speechEnabled ?? true} onValueChange={speechEnabled => {
+          setSaveError('');
+          void updateFamily(f => ({ ...f, settings: { ...f.settings, speechEnabled } }))
+            .catch((e: unknown) => setSaveError(e instanceof Error ? e.message : t('无法保存朗读设置。', 'Couldn’t save read-aloud settings.')));
+        }} />
+    </View>
     {!!saveError && <Txt accessibilityRole="alert" color={theme.red}>{saveError}</Txt>}
   </Card>;
 }
 
-export default function SettingsScreen({ family, updateFamily, data, onRest, onReplay, onTask, onAppendTemplate, onDeleteTask, onRules, onExport, onImport, onPin, onLock, busy }: FamilyProps & {
-  onAppendTemplate: () => Promise<void>;
+export default function SettingsScreen({ family, updateFamily, data, onRest, onReplay, onTask, onMute, onDeleteTask, onRules, onExport, onImport, onPin, onLock, busy }: SoundProps & {
   onRest: () => void;
   onDeleteTask: (task: Task) => void;
   onReplay: () => void;
-  data: AppData; onTask: (task: Task | null) => void; onRules: () => void; onExport: () => void; onImport: () => void; onPin: () => void; onLock: () => void; busy: boolean;
+  data: AppData; onTask: (task: Task | null) => void; onRules: () => void; onExport: () => void; onImport: () => void; onPin: () => void; onLock: () => void;
 }) {
   const penalty = data.settings.penalty;
   const [linkError, setLinkError] = React.useState(false);
@@ -86,11 +106,7 @@ export default function SettingsScreen({ family, updateFamily, data, onRest, onR
       <Txt size={13} color="#426B5C">{t('休息一天，连续天数不增加也不归零。', 'Take a day off without adding to or losing your streak.')}</Txt>
       <Button label={restAction(!!data.days[getToday()]?.restReason)} onPress={onRest} disabled={busy} variant="secondary" />
     </Card>
-    <SoundSettings family={family} updateFamily={updateFamily} busy={busy} />
-    <TemplateSettings key={family.activeChildId} data={data} busy={busy} onAppend={onAppendTemplate} />
-    <Card>
-      <View style={common.between}><View style={[common.row, { flex: 1, gap: 15 }]}><View style={{ width: 57, height: 57, borderRadius: 19, backgroundColor: theme.purpleLight, justifyContent: 'center', alignItems: 'center' }}><CompanionArt kind={getExperience(data).collection} size={55} /></View><View style={{ flex: 1 }}><Txt size={18} weight="700">{t(`${data.childName}的成长计划`, `${data.childName}’s plan`)}</Txt><Txt size={12} color={theme.muted}>{isEnglish() ? `Since ${new Date(`${data.startedOn}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : `从 ${data.startedOn} 开始，记录每一点进步`}</Txt></View></View><IconButton icon="edit-2" label={t('修改孩子名字和规则', 'Edit child’s name and rules')} onPress={onRules} /></View>
-    </Card>
+    <SoundSettings family={family} updateFamily={updateFamily} busy={busy} onMute={onMute} />
     <Card>
       <View style={[common.between, { marginBottom: 8, flexWrap: 'wrap' }]}><Txt size={18} weight="700">{t('每天做些什么', 'Daily tasks')}</Txt><Button label={t('添加任务', 'Add task')} icon="plus" onPress={() => onTask(null)} variant="secondary" /></View>
       <Txt size={12} color={theme.muted}>{t('时间、重复日期和必做 / 选做，都可以自由安排。更改影响今天和以后，不改写历史。', 'Set the duration, repeat days and whether a task is required. Changes apply from today forward.')}</Txt>

@@ -43,6 +43,7 @@ function ChildRow({ family, child, onSwitch, busy }: {
       </View>
       <Txt size={12} color={item.color}>{t(`${item.label} · 余额 ${balance} ${item.unit}`, `Balance: ${balance} ${balance === 1 ? item.shortName.toLowerCase() : item.name}`)}</Txt>
       <Txt size={12} color={theme.muted}>{t(`今日必做 ${progress}`, `Required today: ${progress}`)}</Txt>
+      {active && <Txt size={12} color={theme.muted}>{t(`从 ${child.startedOn} 开始记录`, `Tracking since ${child.startedOn}`)}</Txt>}
     </View>
   </Pressable>;
 }
@@ -108,7 +109,7 @@ function ChildEditor({ family, updateFamily, child, onClose, busy }: FamilyProps
     <View style={common.stack}>
       <Field label={t('孩子的名字或昵称', 'Child’s name or nickname')} value={name} onChangeText={setName} maxLength={20} />
       <AgeField field={field} editing={!!child} disabled={busy || saving} />
-      {child && age !== undefined && <Suggestions editing data={childData(family, child.id)} age={age}
+      {child && age !== undefined && <Suggestions data={childData(family, child.id)} age={age}
         busy={busy || saving} onAppend={() => save(true)} />}
       <ExperienceChoices value={draft} onChange={setDraft} disabled={saving} />
       <Field label={t('给小伙伴起个名字（选填）', 'Buddy name (optional)')} value={draft.companionName} maxLength={12}

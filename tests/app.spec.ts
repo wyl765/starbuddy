@@ -57,6 +57,49 @@ test.describe('分龄、朗读与休息日', () => {
     if (process.env.FAMILY_SHOTS) await page.screenshot({ path: join(process.env.FAMILY_SHOTS, `${name}.png`), animations: 'disabled' });
   }
 
+  test('家长设置：双语开关可见且靠右，孩子管理显示日期，声音紧接每日任务', async ({ page }) => {
+    await start(page);
+    await settings(page);
+    const date = (await saved(page)).startedOn;
+    const text = (value: string) => page.getByText(value, { exact: true });
+    for (const en of [false, true]) {
+      if (en) await page.getByRole('radio', { name: 'English' }).click();
+      const child = page.getByRole('button', { name: en ? 'Current child: 小星' : '当前孩子小星' });
+      await expect(child.getByText(en ? `Tracking since ${date}` : `从 ${date} 开始记录`)).toBeVisible();
+      await expect(page.getByText(/成长计划|’s plan|即可查看推荐任务|to see suggested tasks|听不到？|No sound\?/)).toHaveCount(0);
+      const sound = text(en ? 'Sound' : '声音');
+      const tasks = text(en ? 'Daily tasks' : '每天做些什么');
+      await expect(sound.locator('..').locator('xpath=following-sibling::*[1]')).toContainText(await tasks.innerText());
+      await expect(page.getByRole('switch')).toHaveCount(2);
+      const labels = en ? ['Check-in and interaction sounds', 'Read-aloud buttons'] : ['打卡与互动音效', '任务语音朗读按钮'];
+      for (const label of labels) {
+        const control = page.getByRole('switch', { name: label, exact: true });
+        await expect(control).toBeVisible();
+        await expect(text(label)).toBeVisible();
+        const a = (await text(label).boundingBox())!;
+        const b = (await control.boundingBox())!;
+        expect(a.x + a.width).toBeLessThan(b.x);
+        expect(b.x).toBeGreaterThan(270);
+        expect(b.x + b.width).toBeLessThanOrEqual(390);
+        expect(Math.abs(a.y + a.height / 2 - b.y - b.height / 2)).toBeLessThan(36);
+      }
+      if (!en) {
+        await text('孩子管理').evaluate(el => el.parentElement!.parentElement!.scrollIntoView({ block: 'start' }));
+        await expect(text('在任务卡上显示小喇叭')).toBeInViewport();
+        await capture(page, '01-家长设置上部');
+        await sound.evaluate(el => el.parentElement!.scrollIntoView({ block: 'start' }));
+        await expect(tasks).toBeInViewport();
+        await capture(page, '02-声音与每日任务');
+        const effects = page.getByRole('switch', { name: labels[0] });
+        await effects.click();
+        await expect(page.getByRole('button', { name: '试听音效' })).toBeDisabled();
+        expect((await savedFamily(page)).settings.muted).toBe(true);
+        await effects.click();
+        await expect(effects).toBeChecked();
+      }
+    }
+  });
+
   test('首次建档、追加不覆盖、添加孩子分开预装心愿', async ({ page }) => {
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     await page.goto('./');
@@ -90,8 +133,10 @@ test.describe('分龄、朗读与休息日', () => {
     expect((await saved(page)).tasks).toEqual(original.tasks);
     await page.reload();
     await settings(page);
-    await button('追加 12 岁推荐任务').click();
-    await expect(page.getByText('没有需要补充的任务。')).toBeVisible();
+    await expect(page.getByText('为 12 岁推荐')).toHaveCount(0);
+    await button('编辑星星').click();
+    await button('保存并追加推荐任务').click();
+    await expect.poll(async () => (await saved(page)).tasks.map(task => task.title)).toContain('深度阅读');
     expect((await saved(page)).tasks).toEqual(expect.arrayContaining(original.tasks));
     await button('添加孩子').click();
     await page.getByLabel('孩子的名字或昵称').fill('小满');
@@ -400,7 +445,7 @@ test('390px 双孩：添加、秒切、独立打卡、全家备份与 PIN 删除
   await button('切换到小满').click();
   await expect(button('切换到豆豆')).toBeVisible();
   await expect(page.getByText(/Android.*Chrome|添加到手机桌面/)).toHaveCount(0);
-  await expect(page.getByText('小满的成长计划')).toBeVisible();
+  await expect(button('当前孩子小满')).toBeVisible();
   await button('调整规则').click();
   await page.getByLabel('孩子的名字或昵称', { exact: true }).fill(' 豆豆 ');
   await button('保存').click();
@@ -570,8 +615,10 @@ test('双通道受阻时试听给出权限提示', async ({ page }) => {
   });
   await start(page);
   await settings(page);
+  await expect(page.getByText(/播放被浏览器阻止|听不到？/)).toHaveCount(0);
   await page.getByRole('button', { name: '试听音效' }).click();
   await expect(page.getByText(/播放被浏览器阻止/)).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: '听不到？' })).toBeVisible();
 });
 
 test('音频解码失败时，击掌、开启音效、打卡与满贯仍启动非静音合成音', async ({ page }) => {
@@ -1230,7 +1277,8 @@ test('提交期间关闭按钮不可用，保存完成后才关闭规则弹窗',
   await page.keyboard.press('Escape');
   await expect(page.getByText('我们的小约定', { exact: true })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('finish-save')));
-  await expect(page.getByText('小满的成长计划')).toBeVisible();
+  await expect(page.getByRole('button', { name: '当前孩子小满' })).toBeVisible();
+  await expect(page.getByText('我们的小约定', { exact: true })).toHaveCount(0);
 });
 
 test('backup download roundtrip, import confirmation and corrupt file rejection', async ({ page }) => {
@@ -1268,7 +1316,7 @@ test('PIN protects parent actions after reload and penalty rules are prospective
   await page.getByLabel('连续未完成天数', { exact: true }).fill('2');
   await page.getByLabel('每次扣除星星', { exact: true }).fill('1');
   await page.getByRole('button', { name: '保存', exact: true }).click();
-  await expect(page.getByText('小豆的成长计划')).toBeVisible();
+  await expect(page.getByRole('button', { name: '当前孩子小豆' })).toBeVisible();
   expect((await saved(page)).settings.penalty.enabled).toBe(true);
   expect((await saved(page)).days[getToday()].penaltyRule.enabled).toBe(false);
   await page.getByRole('button', { name: '设置家长密码', exact: true }).click();
