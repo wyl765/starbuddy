@@ -533,6 +533,71 @@ test('同任务 ID 换娃从头计时，静音期间无计时音，支持直接�
   expect(await page.evaluate(() => performance.getEntriesByName('unexpected').length)).toBe(0);
 });
 
+for (const en of [false,true]) test(`Sticker canvas ${en?'English touch':'中文鼠标'}`, async ({ page, context }) => {
+  await page.setViewportSize({width:390,height:844});
+  const family = migrate(createInitialData(en?'Mia':'小满'));
+  family.settings.language = en?'en':'zh';
+  family.children[0].stickerBook = {unlockedIds:['rocket','fox','planet'],equippedIds:['rocket','fox'],openedCount:3};
+  await page.addInitScript(({key,family}) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(family));
+  },{key,family});
+  const button = (name:string) => page.getByRole('button',{name,exact:true});
+  const open = async () => {
+    await button(en?'Stickers':'贴纸本').click();
+    await button(en?'Arrange':'调整位置').click();
+    await expect(page.getByText(en?'Sticker canvas':'贴纸装扮画布',{exact:true})).toBeVisible();
+  };
+  const shot = async (name:string) => {
+    await page.evaluate(async () => { await document.fonts.ready; });
+    if (!en && process.env.CANVAS_SHOTS) await page.screenshot({path:join(process.env.CANVAS_SHOTS,`${name}.png`),animations:'disabled'});
+  };
+  await page.goto('./');
+  const home = page.getByTestId('home-sticker').first();
+  await expect(home).toBeVisible();
+  const labels = en ? ['Stickers','Customize my world','Turn sound off','Test sound'] : ['贴纸本','装扮我的小世界','关闭音效','试听音效'];
+  const row = await Promise.all(labels.map(async label => {
+    await expect(button(label)).toBeInViewport({ratio:1});
+    return (await button(label).boundingBox())!;
+  }));
+  for (const [i,rect] of row.entries()) {
+    expect(rect.y).toBeCloseTo(row[0].y,0);
+    if (i) expect(rect.x).toBeGreaterThanOrEqual(row[i-1].x+row[i-1].width);
+  }
+  const initial = (await home.boundingBox())!.x;
+  await open();
+  const sticker = page.getByTestId('canvas-sticker').first();
+  await expect(sticker).toBeInViewport({ratio:.9});
+  const box = (await sticker.boundingBox())!;
+  const x = box.x+box.width/2, y = box.y+box.height/2;
+  if (en) {
+    const session = await context.newCDPSession(page);
+    await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+    for (let i=1;i<=10;i++) await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+i*12,y:y+i*3}]});
+    await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  } else {
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+120,y+30,{steps:12});
+    await page.mouse.up();
+  }
+  await expect.poll(async () => (await sticker.boundingBox())!.x).toBeGreaterThan(box.x+90);
+  const save = button(en?'Save positions':'完成保存');
+  await expect(save).toBeInViewport({ratio:1});
+  await shot('01-贴纸装扮画布');
+  await save.click();
+  await expect.poll(async () => (await home.boundingBox())!.x).toBeGreaterThan(initial+30);
+  const moved = (await home.boundingBox())!.x;
+  await page.reload();
+  await expect(home).toBeVisible();
+  await expect.poll(async () => (await home.boundingBox())!.x).toBeCloseTo(moved,0);
+  await shot('02-保存后的首页');
+  await open();
+  await button(en?'Reset positions':'一键恢复默认').click();
+  await save.click();
+  await expect.poll(async () => (await home.boundingBox())!.x).toBeCloseTo(initial,0);
+  expect((await saved(page)).stickerBook?.positions).toBeUndefined();
+});
+
 test('mute and earned stickers survive reload without spending the reward', async ({ page }) => {
   await start(page);
   await page.getByRole('button', { name: '关闭音效' }).click();

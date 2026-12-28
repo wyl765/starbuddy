@@ -1,5 +1,5 @@
 import { t } from './i18n';
-import { stickers } from './stickers';
+import { stickers, validAxis } from './stickers';
 import type {
   AppData,
   FamilyData,
@@ -187,7 +187,8 @@ function validateLedger(data: AppData, today: string): void {
 function validateBook(input: unknown) {
   const fields = object(input, t('贴纸本', 'Sticker album'));
   const last = Object.hasOwn(fields, 'lastOpenedId');
-  const book = object(fields, t('贴纸本', 'Sticker album'), ['unlockedIds', 'equippedIds', 'openedCount', ...(last ? ['lastOpenedId'] : [])]);
+  const placed = Object.hasOwn(fields, 'positions');
+  const book = object(fields, t('贴纸本', 'Sticker album'), ['unlockedIds', 'equippedIds', 'openedCount', ...(last ? ['lastOpenedId'] : []), ...(placed ? ['positions'] : [])]);
   function ids(value: unknown, allowed: string[], max: number) {
     const list = array(value, t('贴纸', 'Sticker'), max).map(id => {
       if (typeof id !== 'string' || !allowed.includes(id)) invalid(t('贴纸', 'Sticker'), t('编号无效或尚未收集', 'is invalid or still locked'));
@@ -198,10 +199,16 @@ function validateBook(input: unknown) {
   }
   const unlockedIds = ids(book.unlockedIds, stickers.map(s => s.id), stickers.length);
   const equippedIds = ids(book.equippedIds, unlockedIds, 3);
+  const label = t('贴纸位置', 'Sticker position');
+  const positions = placed ? Object.fromEntries(Object.entries(object(book.positions, label)).map(([id, value]) => {
+    const { x, y } = object(value, label, ['x', 'y']);
+    if (!equippedIds.includes(id) || !validAxis(x) || !validAxis(y)) invalid(label, t('贴纸未装扮或坐标无效', 'Sticker not displayed or coordinates invalid'));
+    return [id, { x, y }];
+  })) : undefined;
   const openedCount = unlockedIds.length;
   if (book.openedCount !== openedCount) invalid(t('贴纸本', 'Sticker album'), t('开盒数与贴纸数不符', 'has inconsistent box and sticker counts'));
   if (last && (!openedCount || book.lastOpenedId !== unlockedIds[openedCount - 1])) invalid(t('贴纸本', 'Sticker album'), t('最近一张贴纸无效', 'has an invalid last sticker'));
-  return { unlockedIds, equippedIds, openedCount, ...(last ? { lastOpenedId: unlockedIds[openedCount - 1] } : {}) };
+  return { unlockedIds, equippedIds, openedCount, ...(positions && { positions }), ...(last ? { lastOpenedId: unlockedIds[openedCount - 1] } : {}) };
 }
 
 export function validateData(input: unknown, mode: 'strict' | 'archive' = 'strict'): AppData {

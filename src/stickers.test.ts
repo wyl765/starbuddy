@@ -3,7 +3,47 @@ import assert from 'node:assert/strict';
 import { addBonus, addDays, createInitialData, getToday, openPack, packProgress, reconcile, redeemReward, setRestDay, toggleSticker, toggleTask } from './engine';
 import { childData, migrate, toChild, updateActive } from './migration';
 import { parseBackup, serializeBackup, validateData, validateFamily } from './validation';
-import { catalog, stickers } from './stickers';
+import { catalog, moveSticker, resetPositions, stickerFrame, stickers } from './stickers';
+
+test('伙伴栏保留三个旧位置，拖动边界不进入右侧按钮栏', () => {
+  assert.deepEqual([0,1,2].map(i => stickerFrame(108, 160, i)), [
+    {left:2,top:1}, {left:64,top:114}, {left:1,top:115},
+  ]);
+  const book = {unlockedIds:['rocket'],equippedIds:['rocket'],openedCount:1};
+  for (const width of [88,108,138,164]) {
+    const moved = moveSticker(book,'rocket',{x:2,y:-3});
+    assert.deepEqual(stickerFrame(width,170,0,moved.positions?.rocket),{left:width-44,top:0});
+    assert.deepEqual(stickerFrame(width,170,0,{x:.5,y:.5}),{left:(width-44)/2,top:63});
+  }
+  assert.equal(moveSticker(book,'fox',{x:0,y:0}),book);
+  assert.equal(moveSticker(book,'rocket',{x:NaN,y:0}),book);
+  assert.equal(moveSticker(book,'rocket',{x:0,y:Infinity}),book);
+  assert.deepEqual(stickerFrame(108,160,0,{x:1,y:NaN}),{left:2,top:1});
+});
+
+test('坐标随家庭备份往返，取下、复位与另一孩子相互独立', () => {
+  const data = toggleSticker(toggleSticker(openPack(openPack(history(6),()=>0),()=>0),'rocket'),'moon');
+  const family = migrate(data);
+  family.children.push(toChild({...data,childName:'桃桃'},'second'));
+  const changed = updateActive(family, d => ({...d,stickerBook:moveSticker(
+    moveSticker(d.stickerBook!,'rocket',{x:.3,y:.75}),'moon',{x:1,y:0})}));
+  const restored = migrate(parseBackup(serializeBackup(changed)));
+  assert.deepEqual(restored,changed);
+  assert.equal(restored.children[1].stickerBook.positions,undefined);
+  const first = childData(restored);
+  assert.deepEqual(resetPositions(first.stickerBook!),data.stickerBook);
+  const removed = toggleSticker(first,'moon');
+  assert.deepEqual(removed.stickerBook.positions,{rocket:{x:.3,y:.75}});
+  assert.equal(toggleSticker(removed,'rocket').stickerBook.positions,undefined);
+  for (const positions of [null,[],{fox:{x:0,y:0}},{rocket:{x:.5}},{rocket:{x:0,y:1,z:0}},
+    ...[-1,1.01,NaN,Infinity,'0',null].map(x=>({rocket:{x,y:0}})),{rocket:{x:0,y:-1}}]) {
+    const bad = {...first, stickerBook:{...first.stickerBook,positions}};
+    assert.throws(()=>validateData(bad),/贴纸/);
+    const backup = JSON.parse(serializeBackup(changed));
+    backup.data.children[0].stickerBook.positions = positions;
+    assert.throws(()=>parseBackup(JSON.stringify(backup)),/贴纸/);
+  }
+});
 
 const today = getToday();
 function history(days: number) {

@@ -5,7 +5,7 @@ import { collections, getCompanionName } from '../collections';
 import type { CompletionFeedback } from '../completion';
 import type { AppData, Experience, Progress } from '../types';
 import { packProgress } from '../engine';
-import { stickers } from '../stickers';
+import { stickerFrame, stickers, stickerSize } from '../stickers';
 import { StickerAlbum, type SaveBook } from './StickerAlbum';
 import { StickerArt } from './StickerArt';
 import { Collectible, CollectionScene, CompanionArt } from './CompanionArt';
@@ -42,14 +42,13 @@ export function TaskPulse({ children, event, reduced }: { children: ReactNode; e
   </Animated.View>;
 }
 
-function Decoration({ id, index, reduced }: { id: string; index: number; reduced: boolean }) {
+function Decoration({ id, index, reduced, frame }: { id: string; index: number; reduced: boolean; frame: ReturnType<typeof stickerFrame> }) {
   const [tap, setTap] = useState(0);
   const transform = useBounce(tap, 0, reduced);
   return <Pressable testID="home-sticker" accessibilityRole="button" accessibilityLabel={`${t('首页贴纸：', 'Home sticker: ')}${stickers.find(s => s.id === id)?.name}`}
     onPress={() => { sound.play(index === 1 ? 'chirp' : 'purr'); setTap(n => n + 1); }}
-    style={[{position:'absolute',transform:[{rotate:index===1?'13deg':'-12deg'}]},
-      index===0?{top:1,left:2}:index===1?{bottom:2,right:0}:{bottom:1,left:1}]}>
-    <Animated.View style={{transform}}><StickerArt id={id} size={44}/></Animated.View>
+    style={[{position:'absolute',transform:[{rotate:index===1?'13deg':'-12deg'}]},frame]}>
+    <Animated.View style={{transform}}><StickerArt id={id} size={stickerSize}/></Animated.View>
   </Pressable>;
 }
 
@@ -61,6 +60,8 @@ export function CompanionPanel({ data, saveBook, onMute, experience, feedback, r
 }) {
   const [wave, setWave] = useState({ count: 0, afterFeedback: 0 });
   const [album, setAlbum] = useState(false);
+  const [column, setColumn] = useState({ x:0, y:0, height:0 });
+  const [skyWidth, setSkyWidth] = useState(0);
   const muted = useSyncExternalStore(sound.subscribe, sound.isMuted);
   const soundError = useSyncExternalStore(sound.subscribe, sound.error);
   const preview = useRef(0);
@@ -86,9 +87,9 @@ export function CompanionPanel({ data, saveBook, onMute, experience, feedback, r
     : feedback && wave.afterFeedback !== feedback.id ? t('这份认真，我看见啦！', 'I saw how hard you tried!')
     : wave.count ? greetings[(wave.count - 1) % greetings.length] : t('点点我，来个击掌吧！', 'Tap me for a high five!');
   return <View style={styles.companion}>
-    <View style={[common.row,{justifyContent:'center',paddingHorizontal:mini?4:narrow?8:14,paddingVertical:mini?3:10,gap:mini?2:narrow?6:10}]}>
+    <View onLayout={e => setSkyWidth(e.nativeEvent.layout.width)} style={[common.row,{justifyContent:'center',paddingHorizontal:mini?4:narrow?8:14,paddingVertical:mini?3:10,gap:mini?2:narrow?6:10}]}>
       <Sky/>
-      <View style={{width:size,alignSelf:'stretch',justifyContent:'center',minHeight:size}}>
+      <View onLayout={e => setColumn(e.nativeEvent.layout)} style={{width:size,alignSelf:'stretch',justifyContent:'center',minHeight:size}}>
       <Pressable accessibilityRole="button" accessibilityLabel={t(`和${buddy}击掌`, `High five ${buddy}`)} onPress={() => {
         sound.play(greeting(wave.count));
         setWave(previous => ({count:previous.count+1,afterFeedback:feedback?.id ?? 0}));
@@ -98,7 +99,8 @@ export function CompanionPanel({ data, saveBook, onMute, experience, feedback, r
         </Floating>
         {!!wave.count && !reduced && <Burst key={wave.count} hearts/>}
       </Pressable>
-      {data.stickerBook?.equippedIds.map((id,index) => <Decoration key={id} id={id} index={index} reduced={reduced}/>)}
+      {data.stickerBook?.equippedIds.map((id,index) => <Decoration key={id} id={id} index={index} reduced={reduced}
+        frame={stickerFrame(size, column.height || size, index, data.stickerBook?.positions?.[id])}/>)}
       </View>
       <View style={{flex:1,maxWidth:340,gap:mini?3:9}}>
         <View style={{backgroundColor:'white',borderRadius:19,borderBottomLeftRadius:4,paddingHorizontal:mini?8:14,paddingVertical:mini?4:10}}>
@@ -137,7 +139,8 @@ export function CompanionPanel({ data, saveBook, onMute, experience, feedback, r
       <Txt size={mini?11:14} weight="700" color="#a44d28">🔥 {t(`连续 ${progress.streak} 天`, progress.streak ? `${progress.streak}-day streak` : 'Start a streak')}</Txt>
       <Txt size={mini?11:13} weight="700" color={theme.purpleDark}>{remaining===undefined?t('选个心愿', 'Pick a wish'):remaining>0?t(`心愿还差 ${remaining} ${item.unit}`, `${remaining} to go`):t('心愿达成啦', 'Wish ready!')} ›</Txt>
     </Pressable>
-    {album && <StickerAlbum data={data} save={saveBook} reduced={reduced} close={() => setAlbum(false)}/>}
+    {album && <StickerAlbum data={data} save={saveBook} reduced={reduced} close={() => setAlbum(false)}
+      scene={{...column,width:size,skyWidth,level,collection:experience.collection}}/>}
   </View>;
 }
 

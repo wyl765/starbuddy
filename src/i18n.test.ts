@@ -6,7 +6,7 @@ import { backupTip, installSteps } from './pwaInstall';
 import { createOnboardingData } from './onboarding';
 import { migrate, updateActive } from './migration';
 import { parseBackup, serializeBackup, validateFamily } from './validation';
-import { rarities, series, stickers } from './stickers';
+import { rarities, series, stickerRule, stickers } from './stickers';
 
 test('切换语言后安装引导、备份提醒和跨年日期即时更新', context => {
   context.after(() => setLanguage('zh'));
@@ -40,7 +40,7 @@ test('语言切换即时生效；英文模板在创建后保持原文', context 
   const data = createOnboardingData('', defaultExperience);
   assert.deepEqual(data.tasks.map(task => task.title), ['Read a book', 'Pack my bag']);
   assert.equal(data.rewards[0].title, 'Pick a sticker');
-  assert.doesNotMatch(JSON.stringify([data, collections, series(), rarities(), stickers]), /\p{Script=Han}/u);
+  assert.doesNotMatch(JSON.stringify([data, collections, series(), rarities(), stickers, stickerRule()]), /\p{Script=Han}/u);
   setLanguage('zh');
   assert.equal(data.tasks[0].title, 'Read a book');
   assert.equal(createOnboardingData('星星', defaultExperience).tasks[0].title, '每日阅读');

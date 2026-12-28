@@ -7,6 +7,7 @@ import { catalog, emptyBook, rarities as getRarities, series as getSeries, stick
 import type { AppData } from '../types';
 import { Burst } from './Sky';
 import { StickerArt } from './StickerArt';
+import { StickerCanvas, type StickerScene } from './StickerCanvas';
 import { Button, common, Sheet, Txt } from './ui';
 
 export type SaveBook = (change: (data: AppData) => AppData) => Promise<void>;
@@ -46,7 +47,8 @@ function Unwrap({ finish }: { finish: () => void }) {
   </View>;
 }
 
-export function StickerAlbum({ data, save, reduced, close }: {
+export function StickerAlbum({ data, save, reduced, close, scene }: {
+  scene: StickerScene;
   data: AppData; save: SaveBook; reduced: boolean; close: () => void;
 }) {
   const book = data.stickerBook ?? emptyBook();
@@ -54,6 +56,7 @@ export function StickerAlbum({ data, save, reduced, close }: {
   const rarities = getRarities();
   const { availablePacks, totalCompletedTasks, totalPerfectDays, earnedPacks } = packProgress(data);
   const [selected, select] = useState('');
+  const [editing, setEditing] = useState(false);
   const [opening, setOpening] = useState(false);
   const [fresh, setFresh] = useState(false);
   const [error, setError] = useState('');
@@ -94,6 +97,8 @@ export function StickerAlbum({ data, save, reduced, close }: {
     }
   }
   const warning = !!error && <Txt accessibilityRole="alert" color="#ac2648">{error}</Txt>;
+  if (editing) return <StickerCanvas book={book} scene={scene} reduced={reduced} save={save}
+    cancel={() => setEditing(false)} close={close}/>;
   if (card) {
     const gold = card.rank > 0;
     const limit = !equipped && book.equippedIds.length === 3;
@@ -131,6 +136,13 @@ export function StickerAlbum({ data, save, reduced, close }: {
         </Pressable>}
       </View>
       {warning}
+      {!!book.equippedIds.length && <View style={[common.between,{backgroundColor:'#f1edff',padding:10,borderRadius:20}]}>
+        <View style={{flex:1}}>
+          <Txt weight="800" size={13}>{t('已装扮', 'On home')}</Txt>
+          <View style={common.row}>{book.equippedIds.map(id => <StickerArt key={id} id={id} size={32}/>)}</View>
+        </View>
+        <Button label={t('调整位置','Arrange')} onPress={() => setEditing(true)}/>
+      </View>}
       {!full && <View style={{gap:8,paddingHorizontal:4}}>
         <Meter label={t('任务打卡', 'Tasks finished')} value={totalCompletedTasks} max={10} color="#684ac5"/>
         <Meter label={t('全勤天数', 'Perfect days')} value={totalPerfectDays} max={3} color="#10766d"/>

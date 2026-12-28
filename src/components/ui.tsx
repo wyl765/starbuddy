@@ -129,7 +129,8 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
 
 export const SavingContext = React.createContext(false);
 
-export function Sheet({ title, subtitle, children, onClose, wide, reducedMotion = false }: {
+export function Sheet({ title, subtitle, children, onClose, wide, reducedMotion = false, scrollEnabled = true }: {
+  scrollEnabled?: boolean;
   title: string; subtitle?: string; children: ReactNode; onClose: () => void; wide?: boolean; reducedMotion?: boolean;
 }) {
   const saving = React.useContext(SavingContext);
@@ -141,7 +142,7 @@ export function Sheet({ title, subtitle, children, onClose, wide, reducedMotion 
           <View style={{ flex: 1 }}><Txt size={21} weight="800">{title}</Txt>{subtitle && <Txt size={12} color={theme.muted} style={{ marginTop: 4 }}>{subtitle}</Txt>}</View>
           <IconButton icon="x" label={t('关闭', 'Close')} disabled={saving} onPress={onClose} />
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 26, paddingTop: 4 }} showsVerticalScrollIndicator={false}>
+        <ScrollView scrollEnabled={scrollEnabled} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 26, paddingTop: 4 }} showsVerticalScrollIndicator={false}>
           {children}
         </ScrollView>
       </View>

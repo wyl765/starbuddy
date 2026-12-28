@@ -1,4 +1,4 @@
-import type { StickerBook } from './types';
+import type { StickerBook, StickerPosition } from './types';
 import { t, isEnglish } from './i18n';
 
 export const series = () => isEnglish() ? ['Space Adventures', 'Dino Park', 'Forest Friends', 'Everyday Fun'] : ['太空奇遇', '恐龙乐园', '森林萌宠', '活力日常'];
@@ -46,6 +46,34 @@ export const catalog = [
 ];
 export const stickers = catalog.flat();
 export const emptyBook = (): StickerBook => ({ unlockedIds: [], equippedIds: [], openedCount: 0 });
+
+export const stickerSize = 44;
+export function validAxis(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+}
+
+// Normalize travel within the buddy column only, never the speech or controls column.
+export function stickerFrame(width: number, height: number, index: number, point?: StickerPosition) {
+  const dx = Math.max(0, width - stickerSize);
+  const dy = Math.max(0, height - stickerSize);
+  if (point && validAxis(point.x) && validAxis(point.y)) {
+    return { left: point.x * dx, top: point.y * dy };
+  }
+  return { left: index === 1 ? dx : Math.min(dx, index === 0 ? 2 : 1),
+    top: index === 0 ? Math.min(dy, 1) : Math.max(0, dy - (index === 1 ? 2 : 1)) };
+}
+
+export function moveSticker(book: StickerBook, id: string, point: StickerPosition): StickerBook {
+  if (!book.equippedIds.includes(id) || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return book;
+  const clamp = (n: number) => Math.min(1, Math.max(0, n));
+  return { ...book, positions: { ...book.positions, [id]: { x: clamp(point.x), y: clamp(point.y) } } };
+}
+
+export function resetPositions(book: StickerBook): StickerBook {
+  const next = { ...book };
+  delete next.positions;
+  return next;
+}
 
 export function drawSticker(book: StickerBook, random = Math.random) {
   const pool = stickers.filter(s => !book.unlockedIds.includes(s.id));

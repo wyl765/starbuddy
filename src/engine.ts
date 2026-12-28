@@ -2,7 +2,7 @@ import { t } from './i18n';
 import type { AppData, DayRecord, DaySummary, DayTask, LedgerEntry, Progress, Redemption, Reward, Task } from './types';
 import { getCollection } from './collections';
 
-import { drawSticker, emptyBook } from './stickers';
+import { drawSticker, emptyBook, resetPositions } from './stickers';
 import { byteLength, historyCutoff, MAX_HISTORY_DAYS } from './storageLimits';
 
 export function getToday(now = new Date()): string {
@@ -158,7 +158,13 @@ export function toggleSticker(data: AppData, id: string) {
   const equippedIds = book.equippedIds.includes(id)
     ? book.equippedIds.filter(item => item !== id) : [...book.equippedIds, id];
   if (equippedIds.length > 3) throw new Error(t('首页最多贴 3 张，先取下一张吧。', 'You can display three stickers. Take one off first.'));
-  return { ...data, stickerBook: { ...book, equippedIds } };
+  const next = { ...book, equippedIds };
+  if (book.positions?.[id]) {
+    const positions = { ...book.positions };
+    delete positions[id];
+    return { ...data, stickerBook: Object.keys(positions).length ? { ...next, positions } : resetPositions(next) };
+  }
+  return { ...data, stickerBook: next };
 }
 
 function indexTransactions(redemptions: Redemption[]) {

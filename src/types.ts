@@ -79,7 +79,9 @@ export interface Redemption {
 }
 
 // Legacy file format and single-child projection used by the ledger engine.
+export interface StickerPosition { x: number; y: number }
 export interface StickerBook {
+  positions?: Record<string, StickerPosition>;
   unlockedIds: string[];
   equippedIds: string[];
   openedCount: number;
