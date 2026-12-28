@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { installRoute } from './pwaInstall';
+import { installRoute, installSteps } from './pwaInstall';
 
 for (const browser of ['Version/17 Safari', 'EdgiOS/123', 'CriOS/123']) {
-  test(`iPhone ${browser} 直接分享添加`, () => {
+  test(`iPhone ${browser} 使用菜单共享引导`, () => {
     assert.equal(installRoute(`Mozilla/5.0 (iPhone) ${browser}`, false, false), 'ios');
   });
 }
 
 test('微信优先于系统和安装事件', () => {
-  for (const os of ['iPhone', 'Android']) {
-    assert.equal(installRoute(`${os} MicroMessenger/8`, false, true), 'wechat');
-  }
+  assert.equal(installRoute('iPhone MicroMessenger/8', false, true), 'wechat');
+  assert.equal(installRoute('Android MicroMessenger/8', false, true), 'wechatMenu');
+  assert.deepEqual(installSteps.wechatMenu.slice(1), installSteps.menu);
 });
 
 test('Android Chrome 和桌面 Edge、Chrome 仅在收到事件时直接安装', () => {

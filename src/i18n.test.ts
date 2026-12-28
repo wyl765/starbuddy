@@ -12,13 +12,19 @@ test('切换语言后安装引导、备份提醒和跨年日期即时更新', co
   context.after(() => setLanguage('zh'));
   setLanguage('en');
   assert.equal(displayDate('2026-01-01'), 'Jan 1, 2026');
-  assert.match(installSteps.ios[1], /Add to Home Screen/);
+  assert.match(installSteps.ios[0], /browser menu.*••• or ≡/);
+  assert.equal(installSteps.ios[1], 'Tap Share.');
+  assert.match(installSteps.ios[2], /Add to Home Screen and confirm/);
+  assert.deepEqual(installSteps.wechat.slice(1), installSteps.ios);
   assert.match(installSteps.wechat[0], /Default Browser/);
   assert.match(installSteps.menu[1], /Install app/);
   assert.match(backupTip(), /export a backup/);
   setLanguage('zh');
   assert.equal(displayDate('2026-01-01'), '2026-01-01');
-  assert.match(installSteps.ios[1], /添加到主屏幕/);
+  assert.match(installSteps.ios[0], /底部的菜单.*••• 或 ≡/);
+  assert.equal(installSteps.ios[1], '点「共享」');
+  assert.match(installSteps.ios[2], /添加到主屏幕.*安装到主屏幕.*确认添加/);
+  assert.deepEqual(installSteps.wechat.slice(1), installSteps.ios);
 });
 
 test('浏览器首选语言优先；原生忽略浏览器语言，使用 Intl', () => {

@@ -241,7 +241,7 @@ test.describe('装到桌面', () => {
   const install = (page: Page) => page.getByRole('button', { name: '装到桌面', exact: true });
 
   for (const browser of ['EdgiOS', 'CriOS', 'Safari', 'MicroMessenger']) {
-    test(`iPhone ${browser} 两步引导`, async ({ page }) => {
+    test(`iPhone ${browser} 菜单共享引导`, async ({ page }) => {
       const family = migrate(createInitialData('小星'));
       family.children.push(toChild(createInitialData('小满'), 'second'));
       await page.addInitScript(({ key, family, browser }) => {
@@ -265,8 +265,12 @@ test.describe('装到桌面', () => {
       await shot('01-首页装到桌面按钮');
       await install(page).click();
       const wechat = browser === 'MicroMessenger';
-      await expect(page.getByText(wechat ? /在默认浏览器打开/ : /点浏览器的「分享」图标/)).toBeVisible();
-      await expect(page.getByText(wechat ? /在浏览器里点「分享」/ : /下滑选「添加到主屏幕」/)).toBeVisible();
+      const steps = [/浏览器底部的菜单.*••• 或 ≡/, /^点「共享」$/, /添加到主屏幕.*安装到主屏幕.*确认添加/];
+      if (wechat) steps.unshift(/微信右上角.*在默认浏览器打开/);
+      await expect(page.getByText(/^第 \d+ 步$/)).toHaveCount(steps.length);
+      for (const [index, step] of steps.entries()) {
+        await expect(page.getByText(`第 ${index + 1} 步`).locator('..').getByText(step)).toBeInViewport({ ratio: 1 });
+      }
       await expect(page.getByText(/桌面图标和浏览器/)).toBeVisible();
       await shot('02-装到桌面引导弹窗');
       if (browser !== 'EdgiOS') return;

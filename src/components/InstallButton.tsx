@@ -75,6 +75,8 @@ export function useInstallButton(notify: (message: string, error?: boolean) => v
       notify(t('浏览器未能保存偏好，请允许本地存储后重试。', 'Couldn’t save your preference. Allow local storage and try again.'), true);
     }
   }
+  const steps = guide ? installSteps[guide] : [];
+  const shareIndex = guide === 'ios' || guide === 'wechat' ? steps.length - 2 : -1;
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel={t('装到桌面', 'Install StarBuddy')} onPress={install}
       style={({ pressed }) => [common.row, { gap: 4, paddingHorizontal: 10, height: 34, borderRadius: 17, backgroundColor: pressed ? theme.purpleDark : theme.purple }]}>
@@ -82,9 +84,9 @@ export function useInstallButton(notify: (message: string, error?: boolean) => v
     </Pressable>
     {guide && <Sheet title={t('把星伴装到桌面', 'Install StarBuddy')} onClose={() => setGuide(null)} reducedMotion={reducedMotion}>
       <View style={{ gap: 18 }}>
-        {installSteps[guide].map((step, i) => <View key={step} style={[common.row, { gap: 12 }]}>
+        {steps.map((step, i) => <View key={step} style={[common.row, { gap: 12 }]}>
           <View style={{ backgroundColor: theme.purpleLight, padding: 10, borderRadius: 14 }}>
-            <Icon name={i ? 'plus-square' : guide === 'ios' ? 'share' : 'more-horizontal'} color={theme.purpleDark} />
+            <Icon name={i === shareIndex ? 'share' : i === steps.length - 1 ? 'plus-square' : 'more-horizontal'} color={theme.purpleDark} />
           </View>
           <View style={{ flex: 1, gap: 3 }}>
             <Txt size={13} weight="700" color={theme.purpleDark}>{t(`第 ${i + 1} 步`, `Step ${i + 1}`)}</Txt>
