@@ -4,7 +4,8 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { collections, defaultExperience } from '../collections';
 import { createId, getProgress, getToday, summarizeDay } from '../engine';
 import { childData, toChild } from '../migration';
-import { createOnboardingData, defaultHabits, habits, wishes } from '../onboarding';
+import { createOnboardingData } from '../onboarding';
+import { AgeCards, useAgePlan } from './AgeTemplates';
 import { taskMeta, theme } from '../theme';
 import type { ChildProfile, FamilyData } from '../types';
 import { ConfirmForm, ParentGate } from './ActionForms';
@@ -70,8 +71,7 @@ function ChildEditor({ family, updateFamily, child, onClose, busy }: FamilyProps
 }) {
   const [name, setName] = useState(child?.childName ?? '');
   const [draft, setDraft] = useState(child?.settings.experience ?? defaultExperience);
-  const [habitIds, setHabits] = useState(defaultHabits);
-  const [wishId, setWish] = useState(wishes[0].id);
+  const { group, habits, wishes, habitIds, setHabits, wishId, setWish, selectGroup } = useAgePlan();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const save = async () => {
@@ -90,7 +90,7 @@ function ChildEditor({ family, updateFamily, child, onClose, busy }: FamilyProps
           return { ...f, children: f.children.map(c => c.id === child.id ? next : c) };
         });
       } else {
-        const next = toChild(createOnboardingData(childName, experience, { habitIds, wishId, title: '', cost: '' }), createId());
+        const next = toChild(createOnboardingData(childName, experience, { group, habitIds, wishId, title: '', cost: '' }), createId());
         await updateFamily(f => ({ ...f, children: [...f.children, next], activeChildId: next.id }));
       }
       onClose();
@@ -107,6 +107,7 @@ function ChildEditor({ family, updateFamily, child, onClose, busy }: FamilyProps
       <Field label={t('给小伙伴起个名字（选填）', 'Buddy name (optional)')} value={draft.companionName} maxLength={12}
         placeholder={collections[draft.collection].companionName} onChangeText={companionName => setDraft({ ...draft, companionName })} />
       {!child && <>
+        <AgeCards scope="child" group={group} disabled={busy || saving} onChange={next => { selectGroup(next); setError(''); }} />
         <Txt weight="700">{t('每天的习惯 · 至少选一项', 'Daily habits · Pick at least one')}</Txt>
         <View style={common.wrap}>{habits.map(h => <Chip key={h.id} label={`${taskMeta[h.icon].emoji} ${h.title}`}
           selected={habitIds.includes(h.id)} onPress={() => setHabits(ids => ids.includes(h.id) ? ids.filter(id => id !== h.id) : [...ids, h.id])} />)}</View>

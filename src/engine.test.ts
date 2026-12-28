@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, createInitialData, deleteTask, getProgress, getToday, reconcile, redeemReward, refundRedemption, saveReward, saveTask, addBonus, removeBonus, setRestDay, setTaskExcused, summarizeDay, toggleTask } from './engine';
+import { addDays, createInitialData, deleteTask, getProgress, getToday, openPack, packProgress, reconcile, redeemReward, refundRedemption, saveReward, saveTask, addBonus, removeBonus, setRestDay, setTaskExcused, summarizeDay, toggleTask } from './engine';
 import { timerTarget } from './countdown';
 import type { AppData } from './types';
 import { taskCompletion } from './completion';
@@ -298,4 +298,38 @@ test('later refund returns the full price without retroactively funding past pen
   assert.equal(progress.balance, 2);
   assert.equal(progress.totalPenalties, 0);
   assert.equal(progress.entries.find((entry) => entry.kind === 'refund')?.date, '2026-10-23');
+});
+test('跨年连续请假桥接两天，不发奖励、不刷盲盒，撤销只恢复原进度', () => {
+  const first = '2025-12-29';
+  const third = '2025-12-31';
+  const fourth = '2026-01-01';
+  const fifth = '2026-01-02';
+  let data = reconcile(createInitialData('星星', first), third);
+  for (const day of Object.values(data.days)) day.completedIds = day.tasks.map(task => task.id);
+  data = addBonus(data, third, 3, '帮忙', third);
+  const original = packProgress(data, third);
+  assert.equal(original.earnedPacks, 3);
+  data = setRestDay(data, third, 'sick', third);
+  assert.equal(getProgress(data, third).streak, 2);
+  assert.equal(getProgress(data, third).totalEarned, 2);
+  assert.deepEqual(packProgress(data, third), { totalCompletedTasks: 8, totalPerfectDays: 2, earnedPacks: 1, availablePacks: 1 });
+  assert.throws(() => toggleTask(data, third, 'reading', third));
+  assert.throws(() => addBonus(data, third, 1, '奖励', third));
+  const restored = setRestDay(data, third, null, third);
+  assert.equal(restored.restDays?.[third], undefined);
+  assert.equal(getProgress(restored, third).totalEarned, 6);
+  assert.deepEqual(packProgress(restored, third), original);
+  data = setRestDay(data, fourth, 'travel', fourth);
+  assert.equal(getProgress(data, fourth).streak, 2);
+  for (const task of data.tasks) data = toggleTask(data, fifth, task.id, fifth);
+  assert.equal(getProgress(data, fifth).streak, 3);
+  assert.equal(packProgress(data, fifth).totalPerfectDays, 3);
+});
+
+test('首日请假为零，重复请假撤销不能重复领已开盲盒', () => {
+  const now = getToday();
+  const data = openPack(createInitialData('星星', now));
+  const off = setRestDay(data, now, 'rest');
+  assert.equal(getProgress(off).streak, 0);
+  assert.equal(packProgress(setRestDay(off, now, null)).availablePacks, 0);
 });

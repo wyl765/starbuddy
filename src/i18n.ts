@@ -17,6 +17,23 @@ const listeners = new Set<() => void>();
 export const getLanguage = () => language;
 export const isEnglish = () => language === 'en';
 export const t = (zh: string, en: string) => isEnglish() ? en : zh;
+const restLabels = {
+  sick: ['生病了，好好休息', 'Feeling sick'],
+  travel: ['家庭出行', 'Family trip'],
+  rest: ['今天需要休息', 'Taking a break'],
+} as const;
+export const restChoices = ['sick', 'travel', 'rest'] as const;
+export function restCode(value: string) {
+  return restChoices.find(key => key === value || restLabels[key].some(label => label === value));
+}
+export function restLabel(value: string) {
+  const code = restCode(value);
+  return code ? t(restLabels[code][0], restLabels[code][1]) : value;
+}
+export const restAction = (resting: boolean) => resting
+  ? t('管理今日请假条', 'Edit today’s rest day') : t('今日请假条', 'Take today off');
+export const protectedStreak = (days: number) => t(`今日休息中 · 已为你守住连续 ${days} 天`,
+  days ? `Resting today · Your ${days}-day streak is safe` : 'Resting today · Start fresh tomorrow');
 export const canvasHint = () => t('全幅自由拖动，点下方贴纸置顶。', 'Drag across the sky. Tap a sticker below to bring it forward.');
 export const soundHint = () => t('听不到？请检查标签页静音和设备媒体音量。', 'No sound? Check the tab and device volume.');
 

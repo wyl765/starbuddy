@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { t } from '../i18n';
+import { restChoices, restLabel, t } from '../i18n';
 import { View } from 'react-native';
 import { hashPin } from '../backup';
 import { theme } from '../theme';
@@ -31,14 +31,14 @@ export function ReasonForm({ kind, collection, initial, onSave, onClose }: {
   kind: 'bonus' | 'rest'; collection: CollectionTheme; initial: string | null; onSave: (reason: string | null, amount: number) => Promise<void>; onClose: () => void;
 }) {
   const collectible = collections[collection];
-  const [reason, setReason] = useState(initial ?? '');
+  const [reason, setReason] = useState(initial ? restLabel(initial) : kind === 'rest' ? restLabel('rest') : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const rest = kind === 'rest';
   const [quantity, setQuantity] = useState('1');
   const amount = Number(quantity);
   const valid = /^[1-9]\d?$/.test(quantity);
-  const choices = rest ? [t('生病了，好好休息', 'Feeling sick'), t('家庭出行', 'Family trip'), t('今天需要休息', 'Needed a break'), t('学校活动', 'School event')] : [t('主动帮做家务', 'Helped with chores'), t('专注认真', 'Stayed focused'), t('特别贴心', 'Showed kindness'), t('进步很大', 'Made great progress')];
+  const choices = rest ? restChoices.map(restLabel) : [t('主动帮做家务', 'Helped with chores'), t('专注认真', 'Stayed focused'), t('特别贴心', 'Showed kindness'), t('进步很大', 'Made great progress')];
   const submit = async (value: string | null) => {
     if (busy) return;
     if (rest && value !== null && !value.trim()) { setError(t('写下一句原因，让这一天有迹可循。', 'Add a reason for this rest day.')); return; }
@@ -46,7 +46,7 @@ export function ReasonForm({ kind, collection, initial, onSave, onClose }: {
     try { await onSave(value === null ? null : value.trim(), amount); onClose(); } catch (e) { setError(e instanceof Error ? e.message : t('保存失败，请重试。', 'Couldn’t save. Try again.')); } finally { setBusy(false); }
   };
   return <View style={common.stack}>
-    {rest ? <View style={[common.hint, { backgroundColor: theme.greenLight }]}><Txt size={13} color="#608573">{t(`整天请假不会奖励或${collectible.deduct}，也会中断连续未完成计数。之前的打卡会保留，取消请假可恢复。`, 'No rewards or deductions today. Rest resets the missed-day count. Undo this rest day to restore earlier check-ins.')}</Txt></View> :
+    {rest ? <View style={[common.hint, { backgroundColor: theme.greenLight }]}><Txt size={13} color="#426B5C">{t(`连续天数不变，不奖励、不${collectible.deduct}，也不计入盲盒进度。取消请假后恢复原有打卡。`, 'Your streak stays safe. No rewards, deductions or mystery box progress. Undo to restore your check-ins.')}</Txt></View> :
       <View style={{ backgroundColor: collectible.bg, padding: 16, borderRadius: 18, gap: 12 }}>
         <Txt weight="700" color={collectible.color}>{t(`${collectible.symbol} 这次奖励多少${collectible.name}？`, `${collectible.symbol} How many ${collectible.name}?`)}</Txt>
         <View style={common.between}>{[1, 2, 3, 5].map(n => <Chip key={n} label={`+${n}`} selected={quantity === String(n)} onPress={() => setQuantity(String(n))} />)}</View>

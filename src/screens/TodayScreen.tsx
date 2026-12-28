@@ -1,10 +1,11 @@
-import { isEnglish, t } from '../i18n';
+import { isEnglish, protectedStreak, restLabel, t } from '../i18n';
 import React from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { addDays, dayBonuses, getProgress, getToday, summarizeDay } from '../engine';
 import { rewardMeta, taskMeta, theme } from '../theme';
 import type { AppData, Bonus, DayTask } from '../types';
 import { FocusTimer } from '../components/FocusTimer';
+import { TaskSpeech } from '../components/TaskSpeech';
 import { timerTarget } from '../countdown';
 import { Button, Card, Icon, IconButton, Txt, common } from '../components/ui';
 import { getCollection, getExperience } from '../collections';
@@ -14,6 +15,7 @@ import { CompanionPanel, TaskPulse } from '../components/CompletionFeedback';
 import type { SaveBook } from '../components/StickerAlbum';
 
 interface Props {
+  speechEnabled?: boolean;
   saveBook: SaveBook;
   onMute: (muted: boolean) => void;
   guide?: React.ReactNode;
@@ -35,7 +37,7 @@ interface Props {
   onCustomize: () => void;
 }
 
-export default function TodayScreen({ saveBook, onMute, guide, data, date, onDate, onToggle, onExcuse, onUndoBonus, onBonus, onRest, onRewards, onManage, onHistory, parent, saving, reducedMotion, feedback, onCustomize }: Props) {
+export default function TodayScreen({ speechEnabled = true, saveBook, onMute, guide, data, date, onDate, onToggle, onExcuse, onUndoBonus, onBonus, onRest, onRewards, onManage, onHistory, parent, saving, reducedMotion, feedback, onCustomize }: Props) {
   const { width } = useWindowDimensions();
   const compact = width < 760;
   const smallPhone = width < 380;
@@ -89,7 +91,13 @@ export default function TodayScreen({ saveBook, onMute, guide, data, date, onDat
             ? summary.baseStars ? t('今日已获基础奖励', 'Daily reward earned') : t(`${plan.excusedCount ? '必做全请假' : '自由日'} · 不发基础奖励，也不扣除`, `${plan.excusedCount ? 'All required tasks excused' : 'Free day'} · No daily reward or deductions`)
             : t(`${isToday ? '今日' : '当日'}必做 ${done}/${all} · ${summary.allComplete ? '已获基础奖励' : '全部完成得'} 1 ${collection.unit}${collection.name}`, `Required ${done}/${all} · ${summary.allComplete ? 'Earned' : 'Finish all for'} 1 ${itemName(1)}`)}</Txt>
           {!!optionalCount && <Txt size={12} color={theme.muted} style={{ marginTop: 4 }}>{t(`额外挑战 ${optionalDone}/${optionalCount} · 自愿参加`, `Optional challenges ${optionalDone}/${optionalCount}`)}</Txt>}
-          {day.restReason && <View style={[common.hint, { marginTop: 16, flexDirection: 'row', gap: 10 }]}><Txt>☁️</Txt><Txt size={13} color={theme.purpleDark} style={{ flex: 1 }}>{t('休息日', 'Rest day')} · {day.restReason}{'\n'}{t(`这一天不计入连续未完成，也不会${collection.deduct}。`, `This doesn’t count as a missed day. You won’t lose any ${collection.name}.`)}</Txt></View>}
+          {day.restReason && <View style={[common.hint, { backgroundColor: theme.greenLight, marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+            <Txt size={26}>🌙</Txt>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Txt size={14} weight="700" color="#28594D">{isToday ? protectedStreak(progress.streak) : t('休息日', 'Rest day')}</Txt>
+              <Txt size={12} color="#426B5C">{restLabel(day.restReason)} · {t('放慢脚步也没关系', 'It’s okay to slow down')}</Txt>
+            </View>
+          </View>}
           {!!all && !day.restReason && <View accessibilityRole="progressbar" accessibilityLabel={isToday?t('今日能量', 'Today’s energy'):t('当日能量', 'Energy that day')} aria-valuemin={0} aria-valuemax={all} aria-valuenow={done} accessibilityValue={{min:0,max:all,now:done}} style={{flexDirection:'row',gap:5,marginVertical:10}}>
             {Array.from({length:all},(_,index)=><View key={index} style={{flex:1,height:9,borderRadius:5,backgroundColor:index<done?'#18b69c':'#d9e0f4'}}/>)}
           </View>}
@@ -99,11 +107,13 @@ export default function TodayScreen({ saveBook, onMute, guide, data, date, onDat
               const complete = day.completedIds.includes(task.id);
               const excused = day.excusedIds.includes(task.id);
               const meta = taskMeta[task.icon];
+              const note = task.note || t(meta.label + '好习惯，每天一点点', `${meta.label} · One step at a time`);
+              const icon = <View style={[styles.taskIcon, english && width < 450 && { width: 40, height: 40 }, { backgroundColor: meta.bg }]}><Txt size={25}>{meta.emoji}</Txt></View>;
               return <TaskPulse key={task.id} event={feedback?.taskId === task.id ? feedback.id : 0} reduced={reducedMotion}><View style={[styles.task, (smallPhone || parent || (english && width < 450)) && { gap: 5, paddingHorizontal: 6 }, complete && { backgroundColor: '#ecfff7', borderColor:'#98decb' }]}>
-                <View style={[styles.taskIcon, english && width < 450 && { width: 40, height: 40 }, { backgroundColor: meta.bg }]}><Txt size={25}>{meta.emoji}</Txt></View>
+                {speechEnabled ? <TaskSpeech key={date} id={task.id} title={task.title} note={note}>{icon}</TaskSpeech> : icon}
                 <Pressable style={{ flex: 1, gap: 4, paddingVertical: 6, minHeight: 52 }} disabled={saving || !!day.restReason || excused} onPress={() => onToggle(task.id)} accessibilityRole="checkbox" accessibilityLabel={`${task.title}${task.minutes ? t(` ${task.minutes}分钟`, `, ${task.minutes} ${task.minutes === 1 ? 'minute' : 'minutes'}`) : ''}`} accessibilityState={{ checked: complete, disabled: saving || !!day.restReason || excused }}>
                   <View style={[common.row, { gap: 8, flexWrap: 'wrap' }]}><Txt weight="700" size={15} color={complete ? collection.color : theme.ink}>{task.title}</Txt>{!task.required && <Txt size={10} color={theme.purple}>{t('选做', 'Optional')}</Txt>}{excused && <Txt size={11} color={theme.green}>{t('已请假', 'Excused')}</Txt>}</View>
-                  <View style={[common.row, { gap: 8, flexWrap: 'wrap' }]}>{task.minutes > 0 && <View style={[common.row, { gap: 4 }]}><Icon name="clock" size={11} color={theme.subtle} /><Txt size={11} color={theme.muted}>{task.minutes} {t('分钟', 'min')}</Txt></View>}<Txt size={11} color={theme.muted}>{task.note || t(meta.label + '好习惯，每天一点点', `${meta.label} · One step at a time`)}</Txt></View>
+                  <View style={[common.row, { gap: 8, flexWrap: 'wrap' }]}>{task.minutes > 0 && <View style={[common.row, { gap: 4 }]}><Icon name="clock" size={11} color={theme.subtle} /><Txt size={11} color={theme.muted}>{task.minutes} {t('分钟', 'min')}</Txt></View>}<Txt size={11} color={theme.muted}>{note}</Txt></View>
                 </Pressable>
                 {isToday && task.minutes > 0 && !complete && !excused && !day.restReason &&
                   <Pressable accessibilityRole="button" accessibilityLabel={t(`计时：${task.title}`, `Timer: ${task.title}`)} disabled={saving} onPress={() => select(task)}

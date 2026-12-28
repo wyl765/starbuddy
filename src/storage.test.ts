@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { addDays, createInitialData, getToday, reconcile } from './engine';
+import { addDays, createInitialData, getToday, reconcile, setRestDay } from './engine';
+import { appendMissingHabits } from './ageTemplates';
 import {
   CORRUPT_STORAGE_KEY, LEGACY_KEY, RECOVERY_STORAGE_KEY, STORAGE_KEY, StorageConflict,
   loadData, readRecoveryBackup, readSnapshot, restoreData, saveData, storageStatus,
@@ -16,6 +17,25 @@ function memoryStore(t: TestContext) {
   t.mock.method(AsyncStorage, 'removeItem', async (key: string) => { records.delete(key); });
   return records;
 }
+
+for (const os of ['ios', 'android', 'web']) test(`${os} 分龄任务、请假和朗读设置可保存、读取和恢复`, async t => {
+  const previous = process.env.EXPO_OS;
+  process.env.EXPO_OS = os;
+  t.after(() => { if (previous === undefined) delete process.env.EXPO_OS; else process.env.EXPO_OS = previous; });
+  memoryStore(t);
+  const today = getToday();
+  const family = migrate(setRestDay(appendMissingHabits(createInitialData('小星'), 'upper_primary'), today, 'sick'));
+  family.settings.speechEnabled = false;
+  const saved = await saveData(family, null);
+  assert.deepEqual(await loadData(), saved.data);
+  const backup = parseBackup(serializeBackup(saved.data));
+  const changed = await saveData(migrate(createInitialData('小满')), saved.raw);
+  await restoreData(backup, changed.raw);
+  const loaded = await loadData();
+  assert.ok(loaded?.schemaVersion === 2);
+  assert.deepEqual(loaded.children, family.children);
+  assert.equal(loaded.settings.speechEnabled, false);
+});
 
 test('写入后报错且回滚失败时提示状态未知，后续可重新读取并保存', async t => {
   const records = memoryStore(t);

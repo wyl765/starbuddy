@@ -7,7 +7,8 @@ import { Button, Card, Field, Txt, common } from '../components/ui';
 import { CompanionArt } from '../components/CompanionArt';
 import { taskMeta, theme } from '../theme';
 import { collections, defaultExperience } from '../collections';
-import { createOnboardingData, defaultHabits, habits, wishes } from '../onboarding';
+import { createOnboardingData } from '../onboarding';
+import { AgeCards, useAgePlan } from '../components/AgeTemplates';
 import type { AppData } from '../types';
 import { ExperienceChoices } from '../components/ExperienceEditor';
 
@@ -22,8 +23,7 @@ export default function WelcomeScreen({ onStart, onImport, busy }: Props) {
   const [preference, setPreference] = useState<LanguageSetting>('auto');
   const [experience, setExperience] = useState(defaultExperience);
   const [planning, setPlanning] = useState(false);
-  const [habitIds, setHabitIds] = useState(defaultHabits);
-  const [wishId, setWishId] = useState(wishes[0].id);
+  const { group, habits, wishes, habitIds, setHabits: setHabitIds, wishId, setWish: setWishId, selectGroup } = useAgePlan();
   const [title, setTitle] = useState('');
   const [cost, setCost] = useState('3');
   const item = collections[experience.collection];
@@ -46,7 +46,7 @@ export default function WelcomeScreen({ onStart, onImport, busy }: Props) {
     setError('');
     Keyboard.dismiss();
     try {
-      const data = createOnboardingData(childName, experience, quick ? undefined : { habitIds, wishId, title, cost });
+      const data = createOnboardingData(childName, experience, quick ? undefined : { group, habitIds, wishId, title, cost });
       await onStart(data, quick, preference);
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : t('暂时没能保存，请再试一次。你的填写内容还在。', 'Couldn’t save. Your changes are still here. Please try again.'));
@@ -94,6 +94,7 @@ export default function WelcomeScreen({ onStart, onImport, busy }: Props) {
             <Txt size={12} color={theme.muted}>{t('昵称 1–20 个字，随时可改。成长记录只保存在本机。', 'Use 1–20 characters. You can change it anytime. Records stay on this device.')}</Txt>
             <ExperienceChoices value={experience} onChange={setExperience} disabled={disabled} />
           </> : <>
+            <AgeCards scope="welcome" group={group} disabled={disabled} onChange={next => { selectGroup(next); setError(''); }} />
             <Txt weight="700">{t('每天必做 · 已选', 'Daily tasks ·')} {habitIds.length} {t('项', 'selected')}</Txt>
             <View style={styles.grid}>{habits.map(habit => {
               const checked = habitIds.includes(habit.id);

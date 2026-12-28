@@ -15,7 +15,7 @@ import type {
   TaskIcon,
 } from './types';
 import { firstUnfundedDate, getProgress } from './engine';
-import { toChild } from './migration';
+import { checkRestDays, toChild } from './migration';
 import { getCollection, isCollectionTheme } from './collections';
 
 import { byteLength, historyCutoff, MAX_BACKUP_BYTES, MAX_HISTORY_DAYS } from './storageLimits';
@@ -261,7 +261,9 @@ export function validateData(input: unknown, mode: 'strict' | 'archive' = 'stric
   const hasRevision = Object.hasOwn(fields, 'revision');
   const hasTour = Object.hasOwn(fields, 'tourPending');
   const hasBook = Object.hasOwn(fields, 'stickerBook');
+  const hasRestDays = Object.hasOwn(fields, 'restDays');
   const source = object(fields, 'data', [
+    ...(hasRestDays ? ['restDays'] : []),
     ...(hasBook ? ['stickerBook'] : []),
     'schemaVersion', 'childName', 'startedOn', 'tasks', 'days', 'rewards', 'redemptions', 'settings',
     ...(hasRevision ? ['revision'] : []), ...(hasTour ? ['tourPending'] : []), ...capFields(fields),
@@ -436,6 +438,19 @@ export function validateData(input: unknown, mode: 'strict' | 'archive' = 'stric
     redemptions,
     settings: { penalty: penalty(settings.penalty, 'settings.penalty'), parentPinHash, goalRewardId, ...(experience ? { experience } : {}) },
   };
+  if (hasRestDays) {
+    data.restDays = {};
+    for (const [key, raw] of Object.entries(object(source.restDays, 'restDays'))) {
+      const path = `restDays[${key}]`;
+      date(key, path);
+      const { reason, createdAt } = object(raw, path, ['reason', 'createdAt']);
+      if (reason !== 'rest' && reason !== 'sick' && reason !== 'travel') {
+        invalid(path, t('请假原因无效', 'invalid rest reason'));
+      }
+      data.restDays[key] = { reason, createdAt: timestamp(createdAt, `${path}.createdAt`) };
+    }
+    checkRestDays(data);
+  }
   // Reserve the compact envelope and the largest local revision, even for legacy imports.
   if (mode === 'strict') checkSize(JSON.stringify({ ...data, revision: Number.MAX_SAFE_INTEGER }), envelopeBytes);
   validateLedger(data, lastDay);
@@ -449,7 +464,8 @@ export function validateFamily(input: unknown, mode: 'strict' | 'archive' = 'str
   if (source.schemaVersion !== 2) invalid('schemaVersion', t('不受支持', 'is unsupported'));
   const prefs = object(source.settings, t('家庭设置', 'Family settings'));
   const hasLanguage = Object.hasOwn(prefs, 'language');
-  const settings = object(prefs, t('家庭设置', 'Family settings'), ['parentPinHash', 'muted', ...capFields(prefs), ...(hasLanguage ? ['language'] : [])]);
+  const hasSpeech = Object.hasOwn(prefs, 'speechEnabled');
+  const settings = object(prefs, t('家庭设置', 'Family settings'), ['parentPinHash', 'muted', ...capFields(prefs), ...(hasLanguage ? ['language'] : []), ...(hasSpeech ? ['speechEnabled'] : [])]);
   const children = unique(array(source.children, 'children', MAX_BACKUP_BYTES).map((entry, i) => {
     const child = object(entry, `children[${i}]`);
     const { id, settings: prefs, ...rest } = child;
@@ -468,6 +484,7 @@ export function validateFamily(input: unknown, mode: 'strict' | 'archive' = 'str
     settings: { parentPinHash, muted: boolean(settings.muted, 'muted') },
     ...(hasRevision ? { revision: integer(source.revision, 'revision', 0, Number.MAX_SAFE_INTEGER) } : {}),
   };
+  if (hasSpeech) result.settings.speechEnabled = boolean(settings.speechEnabled, 'settings.speechEnabled');
   if (hasLanguage) {
     const { language } = settings;
     if (language !== 'auto' && language !== 'zh' && language !== 'en') invalid('settings.language', t('不受支持', 'is unsupported'));

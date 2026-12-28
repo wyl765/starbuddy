@@ -1,4 +1,5 @@
 export type LocalDate = string;
+export type RestReason = 'sick' | 'travel' | 'rest';
 export type TaskIcon = 'book' | 'piano' | 'english' | 'sport' | 'art' | 'chores' | 'sleep' | 'custom';
 export type RewardIcon = 'gift' | 'toy' | 'snack' | 'trip' | 'book' | 'heart';
 export type CollectionTheme = 'star' | 'flower' | 'dinosaur' | 'heart' | 'gem' | 'shell';
@@ -89,6 +90,7 @@ export interface StickerBook {
 }
 
 export interface AppData {
+  restDays?: Record<LocalDate, { reason: RestReason; createdAt: string }>;
   stickerBook?: StickerBook;
   schemaVersion: 1;
   revision?: number;
@@ -117,7 +119,7 @@ export interface FamilyData {
   schemaVersion: 2;
   revision?: number;
   activeChildId: string;
-  settings: { parentPinHash: string | null; muted: boolean; language?: import('./i18n').LanguageSetting };
+  settings: { parentPinHash: string | null; muted: boolean; speechEnabled?: boolean; language?: import('./i18n').LanguageSetting };
   children: ChildProfile[];
 }
 

@@ -1,4 +1,4 @@
-import { t } from './i18n';
+import { restCode, t } from './i18n';
 import type { AppData, DayRecord, DaySummary, DayTask, LedgerEntry, Progress, Redemption, Reward, Task } from './types';
 import { getCollection } from './collections';
 
@@ -282,7 +282,14 @@ function reasonText(reason: string | null): string | null {
 }
 export function setRestDay(data: AppData, date: string, reason: string | null, today = getToday()): AppData {
   const value = reasonText(reason);
-  return changeDay(data, date, (day) => ({ ...day, restReason: value }), today);
+  const next = changeDay(data, date, (day) => ({ ...day, restReason: value }), today);
+  const restDays = { ...data.restDays };
+  if (value === null) delete restDays[date];
+  else restDays[date] = {
+    reason: restCode(value) ?? 'rest',
+    createdAt: restDays[date]?.createdAt ?? new Date().toISOString(),
+  };
+  return { ...next, restDays };
 }
 export function addBonus(data: AppData, date: string, amount: number, reason: string, today = getToday()): AppData {
   if (!Number.isInteger(amount) || amount < 1 || amount > 99) throw new Error(t('奖励数量须为 1–99 的整数。', 'Enter a whole number from 1 to 99.'));

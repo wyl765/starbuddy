@@ -1,4 +1,4 @@
-import { isEnglish, t } from '../i18n';
+import { isEnglish, restAction, restLabel, t } from '../i18n';
 import React, { useState } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 import { getProgress, getToday, summarizeDay } from '../engine';
@@ -10,7 +10,7 @@ import { Button, Card, Chip, EmptyState, Icon, IconButton, Txt, common } from '.
 
 const kindIcons: Record<LedgerEntry['kind'], 'star' | 'sun' | 'minus-circle' | 'gift' | 'rotate-ccw'> = { daily: 'star', bonus: 'sun', penalty: 'minus-circle', redemption: 'gift', refund: 'rotate-ccw' };
 
-export default function HistoryScreen({ data, onSelectDate, onUndoBonus }: { data: AppData; onUndoBonus?: (date: string, bonus: Bonus) => void; onSelectDate: (date: string) => void }) {
+export default function HistoryScreen({ data, onSelectDate, onUndoBonus, onRest }: { data: AppData; onRest: () => void; onUndoBonus?: (date: string, bonus: Bonus) => void; onSelectDate: (date: string) => void }) {
   const today = getToday();
   const [month, setMonth] = useState(today.slice(0, 7));
   const [filter, setFilter] = useState<'all' | 'earned' | 'spent'>('all');
@@ -51,11 +51,23 @@ export default function HistoryScreen({ data, onSelectDate, onUndoBonus }: { dat
         const day = date ? data.days[date] : undefined;
         const summary = day ? summarizeDay(day, today) : null;
         const disabled = !date || date < data.startedOn || date > today;
-        return <View key={date ?? `blank-${i}`} style={{ width: `${100 / 7}%`, padding: 3 }}><Pressable accessible={!!date} disabled={disabled} onPress={() => date && onSelectDate(date)} accessibilityRole="button" accessibilityLabel={date ? `${formatDate(date)} ${summary?.earned ?? 0}${t('', ' ')}${unit(summary?.earned ?? 0)}${summary?.status === 'rest' ? t(' 休息日', ' Day off') : ''}` : undefined} style={{ height: width < 650 ? 65 : 84, alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 13, borderWidth: date === today ? 1 : 0, borderColor: '#BEB0E9', backgroundColor: summary?.earned ? collection.bg : summary?.status === 'rest' ? '#F0F6F3' : '#FAFAFC', opacity: disabled ? 0.3 : 1 }}>
-          {date && <><Txt size={14} weight={date === today ? '700' : '400'} color={date === today ? theme.purple : theme.ink}>{Number(date.slice(8))}</Txt><Txt size={isEnglish() && width < 500 ? 10 : 12} color={summary?.earned ? collection.color : theme.subtle}>{summary?.earned ? `+${summary.earned}` : summary?.status === 'rest' ? '☁' : summary?.status === 'missed' ? '·' : date === today ? t('今天', 'Today') : '—'}</Txt></>}
+        const resting = summary?.status === 'rest';
+        const status = resting ? t(' 休息日', ' Day off') + (day?.restReason ? ` · ${restLabel(day.restReason)}` : '')
+          : summary?.allComplete ? t(' 全勤', ' All done') : '';
+        return <View key={date ?? `blank-${i}`} style={{ width: `${100 / 7}%`, padding: 3 }}>
+          <Pressable accessible={!!date} disabled={disabled} onPress={() => date && onSelectDate(date)} accessibilityRole="button"
+            accessibilityLabel={date ? `${formatDate(date)} ${summary?.earned ?? 0}${t('', ' ')}${unit(summary?.earned ?? 0)}${status}` : undefined}
+            style={{ height: width < 650 ? 65 : 84, alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 13, borderWidth: date === today ? 1 : 0, borderColor: '#BEB0E9', backgroundColor: resting ? theme.greenLight : summary?.allComplete ? collection.bg : '#FAFAFC', opacity: disabled ? 0.3 : 1 }}>
+          {date && <><Txt size={14} weight={date === today ? '700' : '400'} color={date === today ? theme.purple : theme.ink}>{Number(date.slice(8))}</Txt><Txt size={resting ? 16 : isEnglish() && width < 500 ? 10 : 12} color={summary?.earned ? collection.color : theme.subtle}>{resting ? '🌙' : summary?.earned ? `+${summary.earned}` : summary?.status === 'missed' ? '·' : date === today ? t('今天', 'Today') : '—'}</Txt></>}
         </Pressable></View>;
       })}</View>
-      <View style={[common.wrap, { marginTop: 20, justifyContent: 'center', gap: 18 }]}><Txt size={11} color={theme.muted}>{collection.symbol} {t(`收获${collection.name}`, `Earned ${collection.name}`)}</Txt><Txt size={11} color={theme.muted}>☁ {t('请假休息', 'Day off')}</Txt><Txt size={11} color={theme.muted}>· {t('未完成', 'Missed')}</Txt><Txt size={11} color={theme.purple}>{t('点击日期可补打卡', 'Tap a date to update check-ins')}</Txt></View>
+      <View style={[common.wrap, { marginTop: 14, justifyContent: 'center', gap: 12 }]}>
+        <Txt size={12} style={{ backgroundColor: collection.bg, padding: 6, borderRadius: 8 }}>{collection.symbol} {t('全勤', 'All done')}</Txt>
+        <Txt size={12} style={{ backgroundColor: theme.greenLight, padding: 6, borderRadius: 8 }}>🌙 {t('请假休息', 'Day off')}</Txt>
+        <Txt size={12} color={theme.muted}>· {t('未完成', 'Missed')}</Txt>
+        <Txt size={11} color={theme.purple}>{t('点击日期可补打卡', 'Tap a date to update check-ins')}</Txt>
+      </View>
+      <Button label={restAction(!!data.days[today]?.restReason)} variant="secondary" onPress={onRest} style={{ marginTop: 12 }} />
     </Card>
     <Card>
       <View style={[common.between, { flexWrap: 'wrap', marginBottom: 15 }]}><Txt size={18} weight="700">{t(`${collection.name}小账本`, `${collection.shortName} ledger`)}</Txt><View style={common.wrap}><Chip label={t('全部', 'All')} selected={filter === 'all'} onPress={() => setFilter('all')} /><Chip label={t('获得', 'Earned')} selected={filter === 'earned'} onPress={() => setFilter('earned')} /><Chip label={t('使用', 'Spent')} selected={filter === 'spent'} onPress={() => setFilter('spent')} /></View></View>

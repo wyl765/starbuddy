@@ -49,6 +49,107 @@ async function complete(page: Page) {
 
 }
 
+test.describe('分龄、朗读与休息日', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  async function capture(page: Page, name: string) {
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    if (process.env.FAMILY_SHOTS) await page.screenshot({ path: join(process.env.FAMILY_SHOTS, `${name}.png`), animations: 'disabled' });
+  }
+
+  test('首次建档、追加不覆盖、添加孩子分开预装心愿', async ({ page }) => {
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await page.goto('./');
+    await page.getByLabel('孩子的名字或昵称').fill('星星');
+    await button('下一步').click();
+    await page.getByTestId('welcome-template-kindergarten').click();
+    await expect(page.getByRole('checkbox', { name: '送玩具回家' })).toBeChecked();
+    await expect(page.getByTestId('welcome-template-upper_primary')).toBeInViewport();
+    await capture(page, '01-分龄模板');
+    await button('开启星伴').click();
+    await button('跳过导览').click();
+    await expect(button('完成送玩具回家')).toBeVisible();
+    const original = await saved(page);
+    expect(original.rewards[0].id).toBe('story');
+    await settings(page);
+    await page.getByTestId('settings-template-lower_primary').click();
+    await button('添加 5 项推荐任务').click();
+    await expect(page.getByText('没有需要补充的任务。')).toBeVisible();
+    expect((await saved(page)).tasks).toEqual(expect.arrayContaining(original.tasks));
+    await button('添加孩子').click();
+    await page.getByLabel('孩子的名字或昵称').fill('小满');
+    await page.getByTestId('child-template-upper_primary').click();
+    await button('确认添加').click();
+    await expect.poll(async () => (await savedFamily(page)).children.length).toBe(2);
+    const second = await saved(page);
+    expect(second.tasks[0].minutes).toBe(25);
+    expect(second.rewards[0].id).toBe('outing');
+  });
+
+  test('朗读切换停止、请假保护两天、日历与双语撤销', async ({ page }) => {
+    const today = getToday();
+    const data = reconcile(createInitialData('星星', addDays(today, -2)));
+    for (const day of Object.values(data.days)) if (day.date !== today) day.completedIds = day.tasks.map(task => task.id);
+    await page.addInitScript(({ key, data }) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(data));
+      const log: string[] = [];
+      Object.defineProperty(window, 'speechSynthesis', { value: {
+        getVoices: () => ['zh-CN', 'en-US'].map(lang => ({ lang, localService: true })),
+        cancel() { log.push('stop'); },
+        speak(u: SpeechSynthesisUtterance) {
+          log.push(`${u.lang}:${u.rate}:${u.text}`);
+          sessionStorage.setItem('speech-log', JSON.stringify(log));
+        },
+      } });
+      Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { constructor(public text: string) {} } });
+    }, { key, data });
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await page.goto('./');
+    await button('朗读：阅读时光').click();
+    await expect(button('停止朗读：阅读时光')).toBeVisible();
+    await button('停止朗读：阅读时光').click();
+    await expect(button('朗读：阅读时光')).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem('speech-log'))).toContain('"stop","zh-CN:0.92:阅读时光。在书里，发现一个新世界"');
+    await settings(page);
+    await button('今日请假条').click();
+    await button('家庭出行').click();
+    await button('确认休息').click();
+    await expect(button('管理今日请假条')).toBeVisible();
+    if (process.env.FAMILY_SHOTS) await expect(page.getByText('这一天的记录已更新。')).toBeHidden({ timeout: 7000 });
+    await button('今日计划').click();
+    const banner = page.getByText('今日休息中 · 已为你守住连续 2 天');
+    await expect(banner).toBeVisible();
+    await expect(button('完成阅读时光')).toBeDisabled();
+    await banner.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await expect(button('朗读：阅读时光')).toBeInViewport();
+    await capture(page, '02-朗读与请假');
+    await button('成长足迹').click();
+    const marker = page.getByRole('button', { name: /休息日 · 家庭出行/ });
+    await expect(marker).toContainText('🌙');
+    await page.getByText('请假休息', { exact: false }).evaluate(el => el.scrollIntoView({ block: 'end' }));
+    await expect(marker).toBeInViewport();
+    await capture(page, '03-成长足迹');
+    await settings(page);
+    await page.getByRole('radio', { name: 'English' }).click();
+    await button('Today').click();
+    await expect(page.getByText(/Your 2-day streak is safe/)).toBeVisible();
+    await button('Read aloud: 阅读时光').click();
+    expect(await page.evaluate(() => sessionStorage.getItem('speech-log'))).toContain('en-US:0.92:');
+    await button('Journey').click();
+    await expect(page.getByRole('button', { name: /Day off · Family trip/ })).toBeVisible();
+    await button('Edit today’s rest day').click();
+    await button('Undo rest day').click();
+    await expect(button('Take today off')).toBeVisible();
+    await button('Parents').click();
+    await page.getByRole('switch', { name: 'Read-aloud buttons' }).click();
+    await expect.poll(async () => (await savedFamily(page)).settings.speechEnabled).toBe(false);
+    await page.reload();
+    await expect(button('Complete: 阅读时光')).toBeEnabled();
+    await expect(page.getByTestId('task-speech-reading')).toHaveCount(0);
+    expect((await saved(page)).restDays?.[today]).toBeUndefined();
+  });
+});
+
 test.describe('装到桌面', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const install = (page: Page) => page.getByRole('button', { name: '装到桌面', exact: true });

@@ -1,4 +1,4 @@
-import { t } from './i18n';
+import { restCode, t } from './i18n';
 import { getProgress, hasFutureRecords, reconcile } from './engine';
 import { emptyBook } from './stickers';
 import type { AppData, ChildProfile, FamilyData, StoredData } from './types';
@@ -19,11 +19,25 @@ export function childData(family: FamilyData, id = family.activeChildId): AppDat
   };
 }
 
+// Older day snapshots carry free text only. A structured pass must never
+// coexist with a working (reward-eligible) day or a different category.
+export function checkRestDays({ days, restDays }: Pick<AppData, 'days' | 'restDays'>) {
+  if (restDays === undefined) return;
+  for (const [date, pass] of Object.entries(restDays)) {
+    const reason = days[date]?.restReason;
+    if (!reason || (restCode(reason) ?? 'rest') !== pass.reason) {
+      throw new Error(t('请假条与当天记录不一致。', 'Rest pass does not match the day record.'));
+    }
+  }
+}
+
 export function migrate(data: StoredData, muted = false): FamilyData {
   if (data.schemaVersion === 2) {
+    data.children.forEach(checkRestDays);
     if (data.children.every(child => child.stickerBook)) return data;
     return { ...data, children: data.children.map(child => ({ ...child, stickerBook: child.stickerBook ?? emptyBook() })) };
   }
+  checkRestDays(data);
   const family: FamilyData = {
     schemaVersion: 2, activeChildId: 'first',
     ...(data.revision === undefined ? {} : { revision: data.revision }),
@@ -35,6 +49,7 @@ export function migrate(data: StoredData, muted = false): FamilyData {
       JSON.stringify(restored.stickerBook) !== JSON.stringify(data.stickerBook ?? emptyBook()) ||
       JSON.stringify(restored.tasks) !== JSON.stringify(data.tasks) ||
       JSON.stringify(restored.days) !== JSON.stringify(data.days) ||
+      JSON.stringify(restored.restDays) !== JSON.stringify(data.restDays) ||
       JSON.stringify(restored.rewards) !== JSON.stringify(data.rewards) ||
       JSON.stringify(restored.redemptions) !== JSON.stringify(data.redemptions)) {
     throw new Error(t('迁移后账本与原记录不一致，已停止保存。', 'The balances didn’t match after the update. Nothing was saved.'));

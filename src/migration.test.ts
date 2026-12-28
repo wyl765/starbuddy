@@ -1,10 +1,35 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addDays, createInitialData, getProgress, getToday, reconcile, redeemReward, toggleTask } from './engine';
+import { addDays, createInitialData, getProgress, getToday, reconcile, redeemReward, setRestDay, toggleTask } from './engine';
 import { childData, familyFuture, migrate, reconcileFamily, toChild, updateActive } from './migration';
 import { parseBackup, serializeBackup, validateFamily } from './validation';
 
 const today = getToday();
+test('多孩请假条和朗读开关随备份恢复，拒绝损坏、孤立或与打卡冲突的请假条', () => {
+  const first = setRestDay(createInitialData('小满'), today, '家庭出行');
+  const family = migrate(parseBackup(serializeBackup(first)));
+  family.settings.speechEnabled = false;
+  family.children.push(toChild(createInitialData('小禾'), 'second'));
+  const restored = validateFamily(parseBackup(serializeBackup(family)));
+  assert.deepEqual(restored, family);
+  assert.equal(restored.children[1].restDays, undefined);
+  const pass = first.restDays![today];
+  assert.equal(pass.reason, 'travel');
+  const backup = JSON.parse(serializeBackup(family));
+  const child = backup.data.children[0];
+  for (const bad of [null, [], { '2026-02-30': pass }, { [addDays(today, -1)]: pass },
+    ...[{ reason: 'invalid' }, { reason: 'sick' }, { extra: 1 }, { createdAt: 'invalid' }].map(fields => ({ [today]: { ...pass, ...fields } }))]) {
+    child.restDays = bad;
+    assert.throws(() => parseBackup(JSON.stringify(backup)));
+  }
+  child.restDays = first.restDays;
+  child.days[today].restReason = null;
+  assert.throws(() => parseBackup(JSON.stringify(backup)));
+  assert.throws(() => migrate(backup.data));
+  assert.throws(() => validateFamily({ ...family, settings: { ...family.settings, speechEnabled: 1 } }));
+  delete first.restDays;
+  assert.equal(getProgress(childData(migrate(parseBackup(serializeBackup(first))))).streak, 0);
+});
 function history() {
   const data = reconcile(createInitialData('星星', addDays(today, -6)));
   data.revision = 26;

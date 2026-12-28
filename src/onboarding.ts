@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { ageTemplate, dailyTask, type AgeGroup } from './ageTemplates';
 import { createInitialData, reconcile } from './engine';
 import type { AppData, DayTask, Experience, Reward } from './types';
 
@@ -20,7 +21,15 @@ export const wishes: Reward[] = [
   { id: 'movie', get title() { return t('一起看场电影', 'Family movie night'); }, cost: 8, icon: 'trip', note: '', archived: false },
 ];
 
+export function planOptions(group?: AgeGroup) {
+  if (!group) return { habits, wishes, habitIds: defaultHabits, wishId: wishes[0].id };
+  const template = ageTemplate(group);
+  const selected = template.habits.map(({ task }) => task);
+  return { habits: selected, wishes: [template.wish, ...wishes], habitIds: selected.map(task => task.id), wishId: template.wish.id };
+}
+
 type Plan = {
+  group?: AgeGroup;
   habitIds: string[];
   wishId: string;
   title: string;
@@ -29,13 +38,12 @@ type Plan = {
 
 export function createOnboardingData(childName: string, experience: Experience, plan?: Plan, today?: string): AppData {
   const initial = createInitialData(plan ? childName : childName.trim() || t('小星友', 'Buddy'), today);
-  const ids = plan?.habitIds ?? defaultHabits;
-  const tasks = habits.filter(habit => ids.includes(habit.id)).map(habit => ({
-    ...habit, weekdays: [1, 2, 3, 4, 5, 6, 0], archived: false,
-  }));
+  const options = planOptions(plan?.group);
+  const ids = plan?.habitIds ?? options.habitIds;
+  const tasks = options.habits.filter(habit => ids.includes(habit.id)).map(dailyTask);
   if (!tasks.length || tasks.length !== ids.length) throw new Error(t('请至少选择一项习惯，检查后再试。', 'Choose at least one habit.'));
 
-  let wish = wishes.find(item => item.id === (plan?.wishId ?? wishes[0].id));
+  let wish = options.wishes.find(item => item.id === (plan?.wishId ?? options.wishId));
   if (plan?.wishId === 'custom') {
     const title = plan.title.trim();
     if (!title || title.length > 30) throw new Error(t('请填写 1–30 个字的心愿。', 'Enter a wish in 1–30 characters.'));
