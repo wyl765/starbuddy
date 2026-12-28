@@ -12,7 +12,6 @@ import { Collectible, CompanionArt } from '../components/CompanionArt';
 import { stickerRule } from '../stickers';
 import { FamilyManager, type FamilyProps } from '../components/Family';
 import { TemplateSettings } from '../components/AgeTemplates';
-import type { AgeGroup } from '../ageTemplates';
 
 function SoundSettings({ family, updateFamily, busy }: FamilyProps & { busy: boolean }) {
   const [saveError, setSaveError] = React.useState('');
@@ -44,7 +43,7 @@ function SoundSettings({ family, updateFamily, busy }: FamilyProps & { busy: boo
 }
 
 export default function SettingsScreen({ family, updateFamily, data, onRest, onReplay, onTask, onAppendTemplate, onDeleteTask, onRules, onExport, onImport, onPin, onLock, busy }: FamilyProps & {
-  onAppendTemplate: (group: AgeGroup) => Promise<void>;
+  onAppendTemplate: () => Promise<void>;
   onRest: () => void;
   onDeleteTask: (task: Task) => void;
   onReplay: () => void;

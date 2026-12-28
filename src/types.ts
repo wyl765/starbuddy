@@ -96,6 +96,7 @@ export interface AppData {
   revision?: number;
   tourPending?: boolean;
   childName: string;
+  age?: number;
   startedOn: LocalDate;
   tasks: Task[];
   days: Record<LocalDate, DayRecord>;

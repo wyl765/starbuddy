@@ -39,6 +39,11 @@ function isObject(input: unknown): input is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null;
 }
 
+// Old template choices are hints only; never infer a child's age from them.
+function legacyTemplates(fields: Record<string, unknown>) {
+  return ['group', 'ageGroup', 'ageTemplate', 'ageTemplateId', 'templateId'].filter(key => Object.hasOwn(fields, key));
+}
+
 function capFields(fields: Record<string, unknown>) {
   return ['dailyCap', 'dailyLimit', 'dailyMax', 'dailyStarCap', 'dailyStarsCap', 'dailyStarLimit', 'dailyStarsLimit', 'maxDailyStars', 'maxStarsPerDay', 'dailyMaxStars'].filter(key => Object.hasOwn(fields, key));
 }
@@ -262,7 +267,10 @@ export function validateData(input: unknown, mode: 'strict' | 'archive' = 'stric
   const hasTour = Object.hasOwn(fields, 'tourPending');
   const hasBook = Object.hasOwn(fields, 'stickerBook');
   const hasRestDays = Object.hasOwn(fields, 'restDays');
+  const hasAge = Object.hasOwn(fields, 'age');
   const source = object(fields, 'data', [
+    ...(hasAge ? ['age'] : []),
+    ...legacyTemplates(fields),
     ...(hasRestDays ? ['restDays'] : []),
     ...(hasBook ? ['stickerBook'] : []),
     'schemaVersion', 'childName', 'startedOn', 'tasks', 'days', 'rewards', 'redemptions', 'settings',
@@ -398,7 +406,7 @@ export function validateData(input: unknown, mode: 'strict' | 'archive' = 'stric
   );
   const settingsFields = object(source.settings, 'settings');
   const hasExperience = Object.hasOwn(settingsFields, 'experience');
-  const settings = object(settingsFields, 'settings', ['penalty', 'parentPinHash', 'goalRewardId', ...capFields(settingsFields), ...(hasExperience ? ['experience'] : [])]);
+  const settings = object(settingsFields, 'settings', ['penalty', 'parentPinHash', 'goalRewardId', ...capFields(settingsFields), ...legacyTemplates(settingsFields), ...(hasExperience ? ['experience'] : [])]);
   let experience: Experience | undefined;
   if (hasExperience) {
     const fields = object(settings.experience, 'settings.experience');
@@ -431,6 +439,7 @@ export function validateData(input: unknown, mode: 'strict' | 'archive' = 'stric
     ...(hasRevision ? { revision: integer(source.revision, 'revision', 0, Number.MAX_SAFE_INTEGER) } : {}),
     ...(hasTour ? { tourPending: boolean(source.tourPending, 'tourPending') } : {}),
     childName: text(source.childName, 'childName', 20, true),
+    ...(hasAge ? { age: integer(source.age, 'age', 2, 18) } : {}),
     startedOn,
     tasks,
     days,

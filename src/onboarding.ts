@@ -1,5 +1,5 @@
 import { t } from './i18n';
-import { ageTemplate, dailyTask, type AgeGroup } from './ageTemplates';
+import { ageTemplate, dailyTask } from './ageTemplates';
 import { createInitialData, reconcile } from './engine';
 import type { AppData, DayTask, Experience, Reward } from './types';
 
@@ -21,15 +21,15 @@ export const wishes: Reward[] = [
   { id: 'movie', get title() { return t('一起看场电影', 'Family movie night'); }, cost: 8, icon: 'trip', note: '', archived: false },
 ];
 
-export function planOptions(group?: AgeGroup) {
-  if (!group) return { habits, wishes, habitIds: defaultHabits, wishId: wishes[0].id };
-  const template = ageTemplate(group);
+export function planOptions(age?: number) {
+  if (age === undefined) return { habits, wishes, habitIds: defaultHabits, wishId: wishes[0].id };
+  const template = ageTemplate(age);
   const selected = template.habits.map(({ task }) => task);
   return { habits: selected, wishes: [template.wish, ...wishes], habitIds: selected.map(task => task.id), wishId: template.wish.id };
 }
 
 type Plan = {
-  group?: AgeGroup;
+  age?: number;
   habitIds: string[];
   wishId: string;
   title: string;
@@ -38,7 +38,7 @@ type Plan = {
 
 export function createOnboardingData(childName: string, experience: Experience, plan?: Plan, today?: string): AppData {
   const initial = createInitialData(plan ? childName : childName.trim() || t('小星友', 'Buddy'), today);
-  const options = planOptions(plan?.group);
+  const options = planOptions(plan?.age);
   const ids = plan?.habitIds ?? options.habitIds;
   const tasks = options.habits.filter(habit => ids.includes(habit.id)).map(dailyTask);
   if (!tasks.length || tasks.length !== ids.length) throw new Error(t('请至少选择一项习惯，检查后再试。', 'Choose at least one habit.'));
@@ -52,7 +52,7 @@ export function createOnboardingData(childName: string, experience: Experience, 
   }
   if (!wish) throw new Error(t('请选择一个心愿。', 'Choose a wish.'));
   return reconcile({
-    ...initial, tasks, days: {}, rewards: [{ ...wish }],
+    ...initial, ...(plan?.age === undefined ? {} : { age: plan.age }), tasks, days: {}, rewards: [{ ...wish }],
     settings: { ...initial.settings, experience: { ...experience }, goalRewardId: wish.id },
   }, initial.startedOn);
 }

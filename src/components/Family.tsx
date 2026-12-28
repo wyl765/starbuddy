@@ -5,7 +5,8 @@ import { collections, defaultExperience } from '../collections';
 import { createId, getProgress, getToday, summarizeDay } from '../engine';
 import { childData, toChild } from '../migration';
 import { createOnboardingData } from '../onboarding';
-import { AgeCards, useAgePlan } from './AgeTemplates';
+import { AgeField, Suggestions, useAgePlan } from './AgeTemplates';
+import { appendMissingHabits } from '../ageTemplates';
 import { taskMeta, theme } from '../theme';
 import type { ChildProfile, FamilyData } from '../types';
 import { ConfirmForm, ParentGate } from './ActionForms';
@@ -71,11 +72,11 @@ function ChildEditor({ family, updateFamily, child, onClose, busy }: FamilyProps
 }) {
   const [name, setName] = useState(child?.childName ?? '');
   const [draft, setDraft] = useState(child?.settings.experience ?? defaultExperience);
-  const { group, habits, wishes, habitIds, setHabits, wishId, setWish, selectGroup } = useAgePlan();
+  const { age, field, habits, wishes, habitIds, setHabits, wishId, setWish } = useAgePlan(child?.age);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const save = async () => {
-    if (busy || saving) return;
+  const save = async (append = false) => {
+    if (busy || saving || field.invalid) return;
     const childName = name.trim();
     if (!childName || childName.length > 20) return setError(t('请填写 1–20 个字的名字或昵称。', 'Enter a name or nickname (1–20 characters).'));
     if (family.children.some(c => c.id !== child?.id && c.childName === childName)) return setError(t('这个名字已有人使用，请换一个昵称。', 'That name is taken. Try another nickname.'));
@@ -86,11 +87,14 @@ function ChildEditor({ family, updateFamily, child, onClose, busy }: FamilyProps
       if (child) {
         await updateFamily(f => {
           const data = childData(f, child.id);
-          const next = toChild({ ...data, childName, settings: { ...data.settings, experience } }, child.id);
+          const edited = { ...data, childName, settings: { ...data.settings, experience } };
+          if (age === undefined) delete edited.age;
+          else edited.age = age;
+          const next = toChild(append ? appendMissingHabits(edited) : edited, child.id);
           return { ...f, children: f.children.map(c => c.id === child.id ? next : c) };
         });
       } else {
-        const next = toChild(createOnboardingData(childName, experience, { group, habitIds, wishId, title: '', cost: '' }), createId());
+        const next = toChild(createOnboardingData(childName, experience, { age, habitIds, wishId, title: '', cost: '' }), createId());
         await updateFamily(f => ({ ...f, children: [...f.children, next], activeChildId: next.id }));
       }
       onClose();
@@ -103,11 +107,13 @@ function ChildEditor({ family, updateFamily, child, onClose, busy }: FamilyProps
   return <Sheet title={child ? t('编辑孩子', 'Edit child') : t('添加孩子', 'Add child')} onClose={() => { if (!saving) onClose(); }} reducedMotion>
     <View style={common.stack}>
       <Field label={t('孩子的名字或昵称', 'Child’s name or nickname')} value={name} onChangeText={setName} maxLength={20} />
+      <AgeField field={field} editing={!!child} disabled={busy || saving} />
+      {child && age !== undefined && <Suggestions editing data={childData(family, child.id)} age={age}
+        busy={busy || saving} onAppend={() => save(true)} />}
       <ExperienceChoices value={draft} onChange={setDraft} disabled={saving} />
       <Field label={t('给小伙伴起个名字（选填）', 'Buddy name (optional)')} value={draft.companionName} maxLength={12}
         placeholder={collections[draft.collection].companionName} onChangeText={companionName => setDraft({ ...draft, companionName })} />
       {!child && <>
-        <AgeCards scope="child" group={group} disabled={busy || saving} onChange={next => { selectGroup(next); setError(''); }} />
         <Txt weight="700">{t('每天的习惯 · 至少选一项', 'Daily habits · Pick at least one')}</Txt>
         <View style={common.wrap}>{habits.map(h => <Chip key={h.id} label={`${taskMeta[h.icon].emoji} ${h.title}`}
           selected={habitIds.includes(h.id)} onPress={() => setHabits(ids => ids.includes(h.id) ? ids.filter(id => id !== h.id) : [...ids, h.id])} />)}</View>
@@ -117,7 +123,7 @@ function ChildEditor({ family, updateFamily, child, onClose, busy }: FamilyProps
         <Txt size={12} color={theme.muted}>{t('添加后自动切换到新档案，打卡和奖励从零开始。', 'You’ll switch to the new profile. Check-ins and rewards start at zero.')}</Txt>
       </>}
       {!!error && <Txt accessibilityRole="alert" color={theme.red}>{error}</Txt>}
-      <Button label={child ? t('保存修改', 'Save changes') : t('确认添加', 'Add child')} disabled={saving || busy} onPress={() => void save()} />
+      <Button label={child ? t('保存修改', 'Save changes') : t('确认添加', 'Add child')} disabled={saving || busy || field.invalid} onPress={() => void save()} />
     </View>
   </Sheet>;
 }

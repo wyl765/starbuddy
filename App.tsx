@@ -389,7 +389,7 @@ function StarApp({ store }: { store: ReturnType<typeof useAppData> }) {
             {tab === 'rewards' && <RewardsScreen data={data} parent={parent} onEdit={editReward} onRedeem={redeem} onGoal={(id) => act((d) => ({ ...d, settings: { ...d.settings, goalRewardId: id } }), t('小心愿已经设好了，一起加油！', 'Wish set. Let’s go!'))} onRefund={refund} />}
             {tab === 'history' && <HistoryScreen data={data} onRest={restToday} onUndoBonus={parent ? undoBonus : undefined} onSelectDate={(d) => { setDate(d); navigate('today'); }} />}
             {tab === 'settings' && parent && <SettingsScreen onRest={restToday} family={family} updateFamily={store.updateFamily} data={data}
-              onAppendTemplate={group => store.commit(current => appendMissingHabits(current, group))} onReplay={() => {
+              onAppendTemplate={() => store.commit(current => appendMissingHabits(current))} onReplay={() => {
               lock(); setDate(getToday()); setTourStep(0); setReplaying(true); navigate('today');
             }} onTask={editTask} onDeleteTask={confirmDeleteTask} onRules={() => setDialog({ kind: 'rules' })} onExport={() => void exportFile()} onImport={() => void importFile()} onPin={() => setDialog({ kind: 'pin' })} onLock={lock} busy={transferBusy || store.saving} />}
           </View>

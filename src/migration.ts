@@ -45,7 +45,8 @@ export function migrate(data: StoredData, muted = false): FamilyData {
     children: [toChild(data, 'first')],
   };
   const restored = childData(family);
-  if (JSON.stringify(getProgress(restored)) !== JSON.stringify(getProgress(data)) ||
+  if (restored.age !== data.age ||
+      JSON.stringify(getProgress(restored)) !== JSON.stringify(getProgress(data)) ||
       JSON.stringify(restored.stickerBook) !== JSON.stringify(data.stickerBook ?? emptyBook()) ||
       JSON.stringify(restored.tasks) !== JSON.stringify(data.tasks) ||
       JSON.stringify(restored.days) !== JSON.stringify(data.days) ||

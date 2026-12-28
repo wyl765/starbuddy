@@ -24,7 +24,7 @@ for (const os of ['ios', 'android', 'web']) test(`${os} 分龄任务、请假和
   t.after(() => { if (previous === undefined) delete process.env.EXPO_OS; else process.env.EXPO_OS = previous; });
   memoryStore(t);
   const today = getToday();
-  const family = migrate(setRestDay(appendMissingHabits(createInitialData('小星'), 'upper_primary'), today, 'sick'));
+  const family = migrate(setRestDay(appendMissingHabits({ ...createInitialData('小星'), age: 12 }), today, 'sick'));
   family.settings.speechEnabled = false;
   const saved = await saveData(family, null);
   assert.deepEqual(await loadData(), saved.data);

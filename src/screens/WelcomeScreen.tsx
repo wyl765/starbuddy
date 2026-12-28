@@ -8,7 +8,7 @@ import { CompanionArt } from '../components/CompanionArt';
 import { taskMeta, theme } from '../theme';
 import { collections, defaultExperience } from '../collections';
 import { createOnboardingData } from '../onboarding';
-import { AgeCards, useAgePlan } from '../components/AgeTemplates';
+import { AgeField, useAgePlan } from '../components/AgeTemplates';
 import type { AppData } from '../types';
 import { ExperienceChoices } from '../components/ExperienceEditor';
 
@@ -23,7 +23,7 @@ export default function WelcomeScreen({ onStart, onImport, busy }: Props) {
   const [preference, setPreference] = useState<LanguageSetting>('auto');
   const [experience, setExperience] = useState(defaultExperience);
   const [planning, setPlanning] = useState(false);
-  const { group, habits, wishes, habitIds, setHabits: setHabitIds, wishId, setWish: setWishId, selectGroup } = useAgePlan();
+  const { age, field, habits, wishes, habitIds, setHabits: setHabitIds, wishId, setWish: setWishId } = useAgePlan();
   const [title, setTitle] = useState('');
   const [cost, setCost] = useState('3');
   const item = collections[experience.collection];
@@ -46,7 +46,7 @@ export default function WelcomeScreen({ onStart, onImport, busy }: Props) {
     setError('');
     Keyboard.dismiss();
     try {
-      const data = createOnboardingData(childName, experience, quick ? undefined : { group, habitIds, wishId, title, cost });
+      const data = createOnboardingData(childName, experience, quick ? undefined : { age, habitIds, wishId, title, cost });
       await onStart(data, quick, preference);
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : t('暂时没能保存，请再试一次。你的填写内容还在。', 'Couldn’t save. Your changes are still here. Please try again.'));
@@ -94,7 +94,7 @@ export default function WelcomeScreen({ onStart, onImport, busy }: Props) {
             <Txt size={12} color={theme.muted}>{t('昵称 1–20 个字，随时可改。成长记录只保存在本机。', 'Use 1–20 characters. You can change it anytime. Records stay on this device.')}</Txt>
             <ExperienceChoices value={experience} onChange={setExperience} disabled={disabled} />
           </> : <>
-            <AgeCards scope="welcome" group={group} disabled={disabled} onChange={next => { selectGroup(next); setError(''); }} />
+            <AgeField field={field} disabled={disabled} />
             <Txt weight="700">{t('每天必做 · 已选', 'Daily tasks ·')} {habitIds.length} {t('项', 'selected')}</Txt>
             <View style={styles.grid}>{habits.map(habit => {
               const checked = habitIds.includes(habit.id);
@@ -133,9 +133,9 @@ export default function WelcomeScreen({ onStart, onImport, busy }: Props) {
             </View>}
           </>}
           {!!error && <View accessibilityRole="alert" style={common.error}><Txt color={theme.red}>{error}</Txt></View>}
-          <Button label={saving ? t('正在保存…', 'Saving…') : planning ? t('开启星伴', 'Start StarBuddy') : t('下一步', 'Next')} onPress={planning ? () => void start(false) : next} disabled={disabled} />
+          <Button label={saving ? t('正在保存…', 'Saving…') : planning ? t('开启星伴', 'Start StarBuddy') : t('下一步', 'Next')} onPress={planning ? () => void start(false) : next} disabled={disabled || (planning && field.invalid)} />
           <View style={[styles.row, { justifyContent: 'space-around' }]}>
-            <Button label={t('快速体验', 'Quick start')} variant="ghost" style={styles.link} onPress={() => void start(true)} disabled={disabled} />
+            {!planning && <Button label={t('快速体验', 'Quick start')} variant="ghost" style={styles.link} onPress={() => void start(true)} disabled={disabled} />}
             <Button label={t('从备份恢复已有记录', 'Restore backup')} variant="ghost" style={styles.link} onPress={onImport} disabled={disabled} />
           </View>
         </Card>
