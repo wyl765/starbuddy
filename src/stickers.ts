@@ -52,15 +52,26 @@ export function validAxis(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
 }
 
-// Normalize travel within the buddy column only, never the speech or controls column.
+export const stageTools = { width: 200, height: 44, inset: 12 };
+const defaults = [{ x: .14, y: .46 }, { x: .84, y: .66 }, { x: .25, y: .85 }];
+const compactDefaults = [{ x: .46, y: 1 }, { x: .89, y: 1 }, { x: .68, y: 1 }];
+
+// Keep stored travel normalized; only project into the safe area at display time.
 export function stickerFrame(width: number, height: number, index: number, point?: StickerPosition) {
   const dx = Math.max(0, width - stickerSize);
   const dy = Math.max(0, height - stickerSize);
-  if (point && validAxis(point.x) && validAxis(point.y)) {
-    return { left: point.x * dx, top: point.y * dy };
+  const layout = height < 130 ? compactDefaults : defaults;
+  const {x,y} = point && validAxis(point.x) && validAxis(point.y) ? point : layout[index] ?? layout[0];
+  const inset = Math.min(9, dx / 2, Math.max(0, (dy - stageTools.inset - stageTools.height) / 2));
+  let left = Math.max(inset, Math.min(dx - inset, x * dx));
+  let top = Math.max(inset, Math.min(dy - inset, y * dy));
+  const beside = dx - stageTools.inset - stageTools.width - inset;
+  const below = stageTools.inset + stageTools.height + inset;
+  if (left > beside && top < below) {
+    if (beside >= inset && left - beside < below - top) left = beside;
+    else top = Math.min(dy - inset, below);
   }
-  return { left: index === 1 ? dx : Math.min(dx, index === 0 ? 2 : 1),
-    top: index === 0 ? Math.min(dy, 1) : Math.max(0, dy - (index === 1 ? 2 : 1)) };
+  return {left,top};
 }
 
 export function moveSticker(book: StickerBook, id: string, point: StickerPosition): StickerBook {

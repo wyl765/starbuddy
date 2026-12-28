@@ -5,20 +5,24 @@ import { childData, migrate, toChild, updateActive } from './migration';
 import { parseBackup, serializeBackup, validateData, validateFamily } from './validation';
 import { catalog, moveSticker, resetPositions, stickerFrame, stickers } from './stickers';
 
-test('伙伴栏保留三个旧位置，拖动边界不进入右侧按钮栏', () => {
-  assert.deepEqual([0,1,2].map(i => stickerFrame(108, 160, i)), [
-    {left:2,top:1}, {left:64,top:114}, {left:1,top:115},
-  ]);
+test('全幅贴纸兼容旧坐标，避开边缘和按钮并保留左上方空间', () => {
   const book = {unlockedIds:['rocket'],equippedIds:['rocket'],openedCount:1};
-  for (const width of [88,108,138,164]) {
+  for (const width of [288,358,560,940]) {
     const moved = moveSticker(book,'rocket',{x:2,y:-3});
-    assert.deepEqual(stickerFrame(width,170,0,moved.positions?.rocket),{left:width-44,top:0});
-    assert.deepEqual(stickerFrame(width,170,0,{x:.5,y:.5}),{left:(width-44)/2,top:63});
+    assert.deepEqual(stickerFrame(width,170,0,moved.positions?.rocket),{left:width-53,top:65});
+    assert.deepEqual(stickerFrame(width,170,0,{x:0,y:0}),{left:9,top:9});
+    assert.ok(stickerFrame(width,170,1).left > width * .65);
+    assert.deepEqual(stickerFrame(width,202,0,{x:.5,y:.5}),{left:(width-44)/2,top:79});
   }
   assert.equal(moveSticker(book,'fox',{x:0,y:0}),book);
   assert.equal(moveSticker(book,'rocket',{x:NaN,y:0}),book);
   assert.equal(moveSticker(book,'rocket',{x:0,y:Infinity}),book);
-  assert.deepEqual(stickerFrame(108,160,0,{x:1,y:NaN}),{left:2,top:1});
+  assert.deepEqual(stickerFrame(358,202,0,{x:1,y:NaN}),stickerFrame(358,202,0));
+  assert.deepEqual(stickerFrame(358,202,0,{x:.31,y:0}),{left:93,top:9});
+  for (const index of [0,1,2]) {
+    const {left,top} = stickerFrame(290,108,index);
+    assert.ok(left > 96 && top >= 60 && top + 44 <= 104);
+  }
 });
 
 test('坐标随家庭备份往返，取下、复位与另一孩子相互独立', () => {

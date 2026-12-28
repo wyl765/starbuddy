@@ -1,8 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { Platform, Pressable, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { sound } from '../chime';
-import { t } from '../i18n';
-import { moveSticker, resetPositions, stickerFrame, stickers, stickerSize } from '../stickers';
+import { canvasHint, t } from '../i18n';
+import { moveSticker, resetPositions, stageTools, stickerFrame, stickers, stickerSize } from '../stickers';
 import type { Experience, StickerBook } from '../types';
 import { CompanionArt } from './CompanionArt';
 import { Sky, StarBuddy } from './Sky';
@@ -10,7 +10,7 @@ import type { SaveBook } from './StickerAlbum';
 import { StickerArt } from './StickerArt';
 import { Button, common, Sheet, Txt } from './ui';
 
-export type StickerScene = { x: number; y: number; width: number; height: number; skyWidth: number; level: number; collection: Experience['collection'] };
+export type StickerScene = { x: number; y: number; width: number; height: number; size: number; level: number; collection: Experience['collection'] };
 
 export function StickerCanvas({ book, scene, reduced, save, cancel, close }: {
   book: StickerBook; scene: StickerScene; reduced: boolean; save: SaveBook; cancel: () => void; close: () => void;
@@ -22,8 +22,8 @@ export function StickerCanvas({ book, scene, reduced, save, cancel, close }: {
   const [error, setError] = useState('');
   const origin = useRef({ x: 0, y: 0 });
   const { height } = useWindowDimensions();
-  const scale = Math.min(available / scene.width, Math.max(200, height * .45) / scene.height);
-  const size = scene.width * scale;
+  const scale = scene.width ? Math.min(available / scene.width, Math.max(200, height * .45) / scene.height) : 0;
+  const size = scene.size * scale;
   const { collection, level } = scene;
 
   function drag(id: string, event: GestureResponderEvent) {
@@ -42,16 +42,18 @@ export function StickerCanvas({ book, scene, reduced, save, cancel, close }: {
     }
   }
 
-  return <Sheet title={t('贴纸装扮画布', 'Sticker canvas')} onClose={cancel} reducedMotion={reduced} scrollEnabled={!active}
-    subtitle={t('拖动贴纸，松手放好。点下方贴纸可置顶。', 'Drag to move. Tap a sticker below to bring it forward.')}>
+  return <Sheet wide title={t('贴纸装扮画布', 'Sticker canvas')} onClose={cancel} reducedMotion={reduced} scrollEnabled={!active}
+    subtitle={canvasHint()}>
     <View style={{gap:12,alignItems:'stretch'}} onLayout={e => setAvailable(e.nativeEvent.layout.width)}>
-      {scale > 0 && <View testID="sticker-canvas" style={{width:size,height:scene.height*scale,alignSelf:'center',
+      {scale > 0 && <View testID="sticker-canvas" style={{width:scene.width*scale,height:scene.height*scale,alignSelf:'center',
         borderRadius:24,overflow:'hidden',justifyContent:'center'}}>
-        <View pointerEvents="none" style={{position:'absolute',left:-scene.x*scale,top:-scene.y*scale,
-          width:scene.skyWidth*scale,height:(scene.height+2*scene.y)*scale}}>
-          <Sky/>
+        <Sky kind={collection}/>
+        <View pointerEvents="none" style={{position:'absolute',right:stageTools.inset*scale,top:stageTools.inset*scale,
+          width:stageTools.width*scale,height:stageTools.height*scale,borderRadius:22*scale,backgroundColor:'#ffffff35',
+          borderWidth:1,borderColor:'#ffffff99',borderStyle:'dashed',alignItems:'center',justifyContent:'center'}}>
+          <Txt size={12*scale} color="white" weight="700">{t('首页按钮区','Home controls')}</Txt>
         </View>
-        <View pointerEvents="none">
+        <View pointerEvents="none" style={{position:'absolute',left:scene.x*scale,top:scene.y*scale}}>
           {collection === 'star' ? <StarBuddy size={size} level={level} reduced/> : <CompanionArt kind={collection} size={size}/>}
         </View>
         {draft.equippedIds.map((id, index) => {

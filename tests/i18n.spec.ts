@@ -67,7 +67,8 @@ test('390px · 英文引导、计时打卡、盲盒装饰、账本、家长和�
   await english(page);
   await row(page, ['Today', 'Star Shop', 'Journey', 'Parents']);
   await row(page, ['Install StarBuddy', 'Enter parent mode']);
-  await row(page, ['Stickers', 'Customize my world', 'Turn sound off', 'Test sound']);
+  await row(page, ['Stickers', 'Customize my world', 'Turn sound off']);
+  await expect(button('Test sound')).toHaveCount(0);
   await row(page, ['Timer: Read a book', 'Complete: Read a book']);
   await button('Timer: Read a book').click();
   await button('Start timer').click();

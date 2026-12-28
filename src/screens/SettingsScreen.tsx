@@ -1,6 +1,7 @@
-import { isEnglish, t } from '../i18n';
+import { isEnglish, soundHint, t } from '../i18n';
 import React from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import { Linking, Platform, Pressable, View } from 'react-native';
+import { sound } from '../chime';
 import { expo } from '../../app.json';
 import { taskMeta, theme } from '../theme';
 import type { AppData, Task } from '../types';
@@ -9,6 +10,26 @@ import { getCollection, getExperience } from '../collections';
 import { Collectible, CompanionArt } from '../components/CompanionArt';
 import { stickerRule } from '../stickers';
 import { FamilyManager, type FamilyProps } from '../components/Family';
+
+function SoundSettings() {
+  const muted = React.useSyncExternalStore(sound.subscribe, sound.isMuted);
+  const error = React.useSyncExternalStore(sound.subscribe, sound.error);
+  const preview = React.useRef(0);
+  const samples = ['chirp','combo4','jar','purr','victory','cheer'] as const;
+  return <Card style={{gap:8}}>
+    <View style={common.between}>
+      <Txt size={18} weight="700">{t('声音','Sound')}</Txt>
+      <Pressable accessibilityRole="button" disabled={muted} accessibilityState={{disabled:muted}}
+        style={[common.row,{gap:8,minHeight:44,paddingHorizontal:16,borderRadius:22,backgroundColor:theme.purpleLight,opacity:muted?.55:1}]}
+        onPress={() => sound.play(samples[preview.current++ % samples.length])}>
+        <Icon name="volume-2"/><Txt weight="700">{t('试听音效','Test sound')}</Txt>
+      </Pressable>
+    </View>
+    {muted ? <Txt size={13}>{t('请先在伙伴旁开启音效。','Turn sound on next to your buddy first.')}</Txt>
+      : Platform.OS === 'web' && <Txt size={13} color={theme.muted}>{soundHint()}</Txt>}
+    {!!error && <Txt accessibilityRole="alert" color={theme.red}>{error}</Txt>}
+  </Card>;
+}
 
 export default function SettingsScreen({ family, updateFamily, data, onReplay, onTask, onDeleteTask, onRules, onExport, onImport, onPin, onLock, busy }: FamilyProps & {
   onDeleteTask: (task: Task) => void;
@@ -47,6 +68,7 @@ export default function SettingsScreen({ family, updateFamily, data, onReplay, o
       {!!languageError && <Txt accessibilityRole="alert" color={theme.red}>{languageError}</Txt>}
     </Card>
     <FamilyManager family={family} updateFamily={updateFamily} busy={busy} onPin={onPin} />
+    <SoundSettings/>
     <Card>
       <View style={common.between}><View style={[common.row, { flex: 1, gap: 15 }]}><View style={{ width: 57, height: 57, borderRadius: 19, backgroundColor: theme.purpleLight, justifyContent: 'center', alignItems: 'center' }}><CompanionArt kind={getExperience(data).collection} size={55} /></View><View style={{ flex: 1 }}><Txt size={18} weight="700">{t(`${data.childName}的成长计划`, `${data.childName}’s plan`)}</Txt><Txt size={12} color={theme.muted}>{isEnglish() ? `Since ${new Date(`${data.startedOn}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : `从 ${data.startedOn} 开始，记录每一点进步`}</Txt></View></View><IconButton icon="edit-2" label={t('修改孩子名字和规则', 'Edit child’s name and rules')} onPress={onRules} /></View>
     </Card>

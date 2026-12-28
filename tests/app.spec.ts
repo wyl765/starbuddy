@@ -277,7 +277,7 @@ test('390px 双孩：添加、秒切、独立打卡、全家备份与 PIN 删除
   })).toBe(true);
   await capture('01-双孩首页切换');
   await button('切换到豆豆').click();
-  await expect(page.getByText('团团陪着你')).toBeVisible();
+  await expect(button('和团团击掌')).toBeVisible();
   await expect(page.getByTestId('collection-balance')).toHaveText('0 枚恐龙贴纸');
   await expect(button('完成每日阅读')).toBeInViewport({ ratio: 1 });
   await capture('02-二宝独立视图');
@@ -344,14 +344,17 @@ test('sound preview plays a decoded local clip after a gesture without browser e
   await expect.poll(plays).toBeGreaterThan(0);
   const before = await plays();
   const preview = page.getByRole('button', { name: '试听音效' });
-  await preview.click();
+  await expect(preview).toHaveCount(0);
+  await page.getByRole('button', { name: '关闭音效' }).click();
+  await page.getByRole('button', { name: '开启音效' }).click();
   await expect.poll(plays).toBeGreaterThan(before);
   await page.getByRole('button', { name: '关闭音效' }).click();
+  await settings(page);
   await expect(preview).toBeDisabled();
   expect(errors).toEqual([]);
 });
 
-test('旧静音键与家庭冲突时以家庭为准，恢复挂起仍可用媒体试听、击掌和打卡', async ({ page }) => {
+test('旧静音键与家庭冲突时以家庭为准，恢复挂起仍可用媒体击掌和打卡', async ({ page }) => {
   await page.addInitScript(({ key, family }) => {
     localStorage.setItem(key, JSON.stringify(family));
     localStorage.setItem('@little-stars/muted', 'yes');
@@ -367,8 +370,8 @@ test('旧静音键与家庭冲突时以家庭为准，恢复挂起仍可用媒�
   }, { key, family: migrate(createInitialData('小星')) });
   await page.goto('./');
   const plays = () => page.evaluate(() => performance.getEntriesByName('wav-playing').length);
-  await page.getByRole('button', { name: '试听音效' }).click();
-  await expect(page.getByText('♫ 试听中')).toBeVisible();
+  await page.getByRole('button', { name: '关闭音效' }).click();
+  await page.getByRole('button', { name: '开启音效' }).click();
   await expect.poll(plays).toBe(1);
   await page.getByRole('button', { name: /和.*击掌/ }).click();
   await expect.poll(plays).toBe(2);
@@ -398,7 +401,7 @@ test('iPhone Edge 无 audioSession：每个点击同步播放 WAV，快速连点
   await start(page);
   const click = (name: string | RegExp) => page.getByRole('button', { name, exact: true }).click();
   const marks = (name: string) => page.evaluate(n => performance.getEntriesByName(n).length, name);
-  await click('试听音效');
+  await click(/和.*击掌/);
   await expect.poll(() => marks('played')).toBeGreaterThan(0);
   await click(/和.*击掌/);
   await click('完成练习钢琴');
@@ -424,11 +427,12 @@ test('双通道受阻时试听给出权限提示', async ({ page }) => {
     HTMLMediaElement.prototype.play = async () => { throw new DOMException('blocked', 'NotAllowedError'); };
   });
   await start(page);
+  await settings(page);
   await page.getByRole('button', { name: '试听音效' }).click();
   await expect(page.getByText(/播放被浏览器阻止/)).toBeVisible();
 });
 
-test('音频解码失败时，击掌、试听、打卡与满贯仍启动非静音合成音', async ({ page }) => {
+test('音频解码失败时，击掌、开启音效、打卡与满贯仍启动非静音合成音', async ({ page }) => {
   await page.route(/\.wav(?:\?|$)/, route => route.fulfill({ status: 200, contentType: 'audio/wav', body: 'invalid' }));
   await page.addInitScript(() => {
     const start = AudioBufferSourceNode.prototype.start;
@@ -444,7 +448,8 @@ test('音频解码失败时，击掌、试听、打卡与满贯仍启动非静�
   const plays = () => page.evaluate(() => performance.getEntriesByName('tone').length);
   await page.getByRole('button', { name: /和.*击掌/ }).click();
   await expect.poll(plays).toBe(1);
-  await page.getByRole('button', { name: '试听音效' }).click();
+  await page.getByRole('button', { name: '关闭音效' }).click();
+  await page.getByRole('button', { name: '开启音效' }).click();
   await expect.poll(plays).toBe(2);
   await complete(page);
   await expect.poll(() => page.evaluate(() => performance.getEntriesByName('fanfare').length)).toBe(1);
@@ -554,7 +559,7 @@ for (const en of [false,true]) test(`Sticker canvas ${en?'English touch':'中文
   await page.goto('./');
   const home = page.getByTestId('home-sticker').first();
   await expect(home).toBeVisible();
-  const labels = en ? ['Stickers','Customize my world','Turn sound off','Test sound'] : ['贴纸本','装扮我的小世界','关闭音效','试听音效'];
+  const labels = en ? ['Stickers','Customize my world','Turn sound off'] : ['贴纸本','装扮我的小世界','关闭音效'];
   const row = await Promise.all(labels.map(async label => {
     await expect(button(label)).toBeInViewport({ratio:1});
     return (await button(label).boundingBox())!;
@@ -563,39 +568,47 @@ for (const en of [false,true]) test(`Sticker canvas ${en?'English touch':'中文
     expect(rect.y).toBeCloseTo(row[0].y,0);
     if (i) expect(rect.x).toBeGreaterThanOrEqual(row[i-1].x+row[i-1].width);
   }
+  const stage = (await page.getByTestId('buddy-stage').boundingBox())!;
   const initial = (await home.boundingBox())!.x;
+  await shot('01-手机首页');
   await open();
   const sticker = page.getByTestId('canvas-sticker').first();
   await expect(sticker).toBeInViewport({ratio:.9});
   const box = (await sticker.boundingBox())!;
+  const canvas = (await page.getByTestId('sticker-canvas').boundingBox())!;
+  expect(canvas.width/canvas.height).toBeCloseTo(stage.width/stage.height, 2);
   const x = box.x+box.width/2, y = box.y+box.height/2;
+  const dx = canvas.x + canvas.width * .90 - x;
+  const dy = canvas.y + canvas.height * .44 - y;
   if (en) {
     const session = await context.newCDPSession(page);
     await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
-    for (let i=1;i<=10;i++) await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+i*12,y:y+i*3}]});
+    for (let i=1;i<=10;i++) await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+i*dx/10,y:y+i*dy/10}]});
     await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   } else {
     await page.mouse.move(x,y);
     await page.mouse.down();
-    await page.mouse.move(x+120,y+30,{steps:12});
+    await page.mouse.move(x+dx,y+dy,{steps:12});
     await page.mouse.up();
   }
   await expect.poll(async () => (await sticker.boundingBox())!.x).toBeGreaterThan(box.x+90);
   const save = button(en?'Save positions':'完成保存');
   await expect(save).toBeInViewport({ratio:1});
-  await shot('01-贴纸装扮画布');
+  await shot('03-贴纸装扮画布');
   await save.click();
-  await expect.poll(async () => (await home.boundingBox())!.x).toBeGreaterThan(initial+30);
+  await expect.poll(async () => (await home.boundingBox())!.x).toBeGreaterThan(stage.x+stage.width*.78);
   const moved = (await home.boundingBox())!.x;
   await page.reload();
   await expect(home).toBeVisible();
   await expect.poll(async () => (await home.boundingBox())!.x).toBeCloseTo(moved,0);
-  await shot('02-保存后的首页');
   await open();
   await button(en?'Reset positions':'一键恢复默认').click();
   await save.click();
   await expect.poll(async () => (await home.boundingBox())!.x).toBeCloseTo(initial,0);
   expect((await saved(page)).stickerBook?.positions).toBeUndefined();
+  await page.setViewportSize({width:1280,height:800});
+  await expect.poll(async () => (await page.getByTestId('buddy-stage').boundingBox())!.width).toBeGreaterThan(400);
+  await shot('02-桌面首页');
 });
 
 test('mute and earned stickers survive reload without spending the reward', async ({ page }) => {
@@ -628,7 +641,7 @@ test('390px 盲盒：历史进度、开箱揭晓、贴到首页、刷新和取�
   };
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
   await page.goto('./');
-  const tops = await Promise.all(['贴纸本', '装扮我的小世界', '关闭音效', '试听音效'].map(async name => {
+  const tops = await Promise.all(['贴纸本', '装扮我的小世界', '关闭音效'].map(async name => {
     await expect(button(name)).toBeInViewport({ ratio: 1 });
     return (await button(name).boundingBox())!.y;
   }));
@@ -1320,7 +1333,7 @@ test('one collection choice pairs a companion, customizes without parent access,
   await page.getByRole('radio', { name: '收集小红花', exact: true }).click();
   await expect(page.getByText('小花精灵会陪你一起攒小花。', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '快速体验', exact: true }).click();
-  await expect(page.getByText('小花精灵陪着你', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '和小花精灵击掌', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '完成每日阅读', exact: true }).click();
   await page.getByRole('button', { name: '完成收拾书包', exact: true }).click();
   await expect(page.getByTestId('daily-harvest')).toContainText('+1 朵小花');
@@ -1330,14 +1343,14 @@ test('one collection choice pairs a companion, customizes without parent access,
   await expect(page.getByText('小恐龙来啦！', { exact: true })).toBeVisible();
   await page.getByLabel('给小伙伴起个名字（选填）', { exact: true }).fill('慢慢');
   await page.getByRole('button', { name: '就选这个，出发！', exact: true }).click();
-  await expect(page.getByText('慢慢陪着你', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '和慢慢击掌', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '和慢慢击掌', exact: true }).click();
   await expect(page.getByText('击掌！我们一起慢慢来。', { exact: true })).toBeVisible();
   await expect(page.getByTestId('collection-balance')).toHaveText('1 枚恐龙贴纸');
   expect(getProgress(await saved(page)).balance).toBe(1);
   await expect(page.getByRole('button', { name: '进入家长模式', exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByText('慢慢陪着你', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '和慢慢击掌', exact: true })).toBeVisible();
   await expect(page.getByTestId('daily-harvest')).toHaveCount(0);
   await page.getByRole('button', { name: '成长足迹', exact: true }).click();
   await expect(page.getByText('恐龙贴纸小账本', { exact: true })).toBeVisible();
@@ -1383,7 +1396,7 @@ for (const { collection, label, buddy, unit, width, height } of [
     }, { key, legacy });
     await page.setViewportSize({ width, height });
     await page.goto('./');
-    await expect(page.getByText('小花精灵陪着你', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '和小花精灵击掌', exact: true })).toBeVisible();
     const before = await saved(page);
     const artwork = (name: string) => page.getByRole('button', { name: `和${name}击掌`, exact: true }).locator('svg *').evaluateAll((elements) => elements.map((el) => ({
       tag: el.tagName,
@@ -1409,11 +1422,11 @@ for (const { collection, label, buddy, unit, width, height } of [
     await expect(page.getByLabel('给小伙伴起个名字（选填）', { exact: true })).toHaveAttribute('placeholder', buddy);
     await page.getByRole('button', { name: '关闭', exact: true }).click();
     expect(await saved(page)).toEqual(before);
-    await expect(page.getByText('小花精灵陪着你', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '和小花精灵击掌', exact: true })).toBeVisible();
     await page.getByRole('button', { name: '装扮我的小世界', exact: true }).click();
     await page.getByRole('radio', { name: `收集小${label}`, exact: true }).click();
     await page.getByRole('button', { name: '就选这个，出发！', exact: true }).click();
-    await expect(page.getByText(`${buddy}陪着你`, { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: `和${buddy}击掌`, exact: true })).toBeVisible();
     const art = await artwork(buddy);
     expect(art).not.toEqual(oldArt);
     const changed = await saved(page);
@@ -1421,7 +1434,7 @@ for (const { collection, label, buddy, unit, width, height } of [
     expect(getProgress(changed)).toEqual(getProgress(before));
     expect(parseBackup(serializeBackup(changed))).toEqual(changed);
     await page.reload();
-    await expect(page.getByText(`${buddy}陪着你`, { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: `和${buddy}击掌`, exact: true })).toBeVisible();
     expect(await artwork(buddy)).toEqual(art);
     await expect(page.getByRole('button', { name: '取消完成阅读时光', exact: true })).toBeInViewport({ ratio: 1 });
     await expect(page.getByTestId('collection-balance')).toHaveText(`1 ${unit}${label}`);
@@ -1437,11 +1450,15 @@ for (const { collection, label, buddy, unit, width, height } of [
 
 test('completion feedback follows successful saves, moves the reward, and never replays the daily celebration', async ({ page }) => {
   await start(page);
+  await expect(page.getByTestId('buddy-bubble')).toHaveCount(0);
+  await expect(page.getByText(/陪着你|点点我|听不到？/)).toHaveCount(0);
   await page.getByRole('button', { name: '完成阅读时光', exact: true }).click();
+  await expect(page.getByTestId('buddy-bubble')).toHaveText('这份认真，我看见啦！');
   await expect(page.getByTestId('task-completion-feedback')).toBeVisible();
   await expect(page.getByTestId('daily-harvest')).toHaveCount(0);
   await page.getByRole('button', { name: '和小星星击掌', exact: true }).click();
   await expect(page.getByText('击掌！我们一起慢慢来。', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('buddy-bubble')).toHaveCount(0, {timeout:3500});
   for (const title of ['练习钢琴', '英语小课堂']) {
     await page.getByRole('button', { name: `完成${title}`, exact: true }).click();
     await expect(page.getByRole('button', { name: `取消完成${title}`, exact: true })).toBeVisible();

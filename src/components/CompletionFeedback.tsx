@@ -5,7 +5,7 @@ import { collections, getCompanionName } from '../collections';
 import type { CompletionFeedback } from '../completion';
 import type { AppData, Experience, Progress } from '../types';
 import { packProgress } from '../engine';
-import { stickerFrame, stickers, stickerSize } from '../stickers';
+import { stageTools, stickerFrame, stickers, stickerSize } from '../stickers';
 import { StickerAlbum, type SaveBook } from './StickerAlbum';
 import { StickerArt } from './StickerArt';
 import { Collectible, CollectionScene, CompanionArt } from './CompanionArt';
@@ -52,27 +52,43 @@ function Decoration({ id, index, reduced, frame }: { id: string; index: number; 
   </Pressable>;
 }
 
+function Bubble({message, reduced, left}: {message: string; reduced: boolean; left: number}) {
+  const [opacity] = useState(() => new Animated.Value(1));
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const fade = Animated.timing(opacity, {toValue:0, duration:reduced ? 0 : 240, useNativeDriver});
+    const timer = setTimeout(() => fade.start(({finished}) => {
+      if (finished) setVisible(false);
+    }), reduced ? 2000 : 1760);
+    return () => { clearTimeout(timer); fade.stop(); };
+  }, [opacity, reduced]);
+  return visible ? <Animated.View testID="buddy-bubble" pointerEvents="none" style={[styles.bubble,{left,opacity}]}>
+    <Txt size={13} weight="700" color={theme.purpleDark} accessibilityLiveRegion="polite">{message}</Txt>
+  </Animated.View> : null;
+}
+
 export function CompanionPanel({ data, saveBook, onMute, experience, feedback, reduced, onCustomize, resting, progress, remaining, onRewards }: {
   data: AppData; saveBook: SaveBook;
   onMute: (muted: boolean) => void;
   progress: Progress; remaining?: number; onRewards: () => void;
   experience: Experience; feedback: CompletionFeedback | null; reduced: boolean; onCustomize: () => void; resting: boolean;
 }) {
-  const [wave, setWave] = useState({ count: 0, afterFeedback: 0 });
+  const [wave, setWave] = useState(0);
+  const [lastTask, setLastTask] = useState(feedback?.id);
+  const [bubble, setBubble] = useState('');
+  if (feedback?.id !== lastTask) {
+    setLastTask(feedback?.id);
+    setBubble(feedback ? `task-${feedback.id}` : '');
+  }
   const [album, setAlbum] = useState(false);
-  const [column, setColumn] = useState({ x:0, y:0, height:0 });
   const [skyWidth, setSkyWidth] = useState(0);
   const muted = useSyncExternalStore(sound.subscribe, sound.isMuted);
-  const soundError = useSyncExternalStore(sound.subscribe, sound.error);
-  const preview = useRef(0);
-  const [previewing, setPreviewing] = useState(false);
-  const previewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(previewTimer.current), []);
   const {width,height} = useWindowDimensions();
   const mini = height < 680 || width < 370;
-  const narrow = width < 450;
-  // Leave 230px for the full album label and three 44px touch targets.
-  const size = mini ? 88 : narrow ? Math.min(138, width - 282) : width < 600 ? 138 : 164;
+  const stageHeight = mini ? 108 : Math.min(264, Math.max(202, skyWidth * .5));
+  const size = stageHeight - (mini ? 32 : 60);
+  const x = skyWidth * (mini ? .20 : .43) - size / 2;
+  const y = stageHeight - size - 4;
   const earned = progress.totalEarned;
   const level = [1, 5, 14].filter(n => earned >= n).length;
   const packs = data.stickerBook?.openedCount === stickers.length ? 0 : packProgress(data).availablePacks;
@@ -83,55 +99,40 @@ export function CompanionPanel({ data, saveBook, onMute, experience, feedback, r
     t('先挑一件你想做的小事吧。', 'Pick one little thing to try.'),
     t('休息一下，再出发也很好。', 'It’s okay to pause and try again.'),
   ];
-  const message = resting ? t('今天好好休息，我们不着急。', 'Rest up today. No rush!')
-    : feedback && wave.afterFeedback !== feedback.id ? t('这份认真，我看见啦！', 'I saw how hard you tried!')
-    : wave.count ? greetings[(wave.count - 1) % greetings.length] : t('点点我，来个击掌吧！', 'Tap me for a high five!');
+  const message = bubble.startsWith('task-') ? t('这份认真，我看见啦！', 'I saw how hard you tried!')
+    : resting ? t('今天好好休息，我们不着急。', 'Rest up today. No rush!')
+    : greetings[(wave - 1) % greetings.length];
   return <View style={styles.companion}>
-    <View onLayout={e => setSkyWidth(e.nativeEvent.layout.width)} style={[common.row,{justifyContent:'center',paddingHorizontal:mini?4:narrow?8:14,paddingVertical:mini?3:10,gap:mini?2:narrow?6:10}]}>
-      <Sky/>
-      <View onLayout={e => setColumn(e.nativeEvent.layout)} style={{width:size,alignSelf:'stretch',justifyContent:'center',minHeight:size}}>
-      <Pressable accessibilityRole="button" accessibilityLabel={t(`和${buddy}击掌`, `High five ${buddy}`)} onPress={() => {
-        sound.play(greeting(wave.count));
-        setWave(previous => ({count:previous.count+1,afterFeedback:feedback?.id ?? 0}));
+    <View testID="buddy-stage" onLayout={e => setSkyWidth(e.nativeEvent.layout.width)} style={{height:stageHeight,overflow:'hidden'}}>
+      <Sky kind={experience.collection}/>
+      <Pressable style={{position:'absolute',left:x,top:y,width:size,height:size}} accessibilityRole="button" accessibilityLabel={t(`和${buddy}击掌`, `High five ${buddy}`)} onPress={() => {
+        sound.play(greeting(wave));
+        setWave(wave + 1);
+        setBubble(`wave-${wave + 1}`);
       }}>
-        <Floating reduced={reduced} jump={wave.count + (feedback?.id ?? 0)}>
+        <Floating reduced={reduced} jump={wave + (feedback?.id ?? 0)}>
           {experience.collection === 'star' ? <StarBuddy size={size} reduced={reduced} level={level} happy={!!feedback?.daily}/> : <CompanionArt kind={experience.collection} size={size}/>}
         </Floating>
-        {!!wave.count && !reduced && <Burst key={wave.count} hearts/>}
+        {!!wave && !reduced && <Burst key={wave} hearts/>}
       </Pressable>
       {data.stickerBook?.equippedIds.map((id,index) => <Decoration key={id} id={id} index={index} reduced={reduced}
-        frame={stickerFrame(size, column.height || size, index, data.stickerBook?.positions?.[id])}/>)}
-      </View>
-      <View style={{flex:1,maxWidth:340,gap:mini?3:9}}>
-        <View style={{backgroundColor:'white',borderRadius:19,borderBottomLeftRadius:4,paddingHorizontal:mini?8:14,paddingVertical:mini?4:10}}>
-          <Txt size={mini?13:17} weight="800" color={theme.purpleDark}>{t(`${buddy}陪着你`, buddy)}</Txt>
-          <Txt size={mini?11:14} accessibilityLiveRegion="polite">{soundError || message}</Txt>
-        </View>
-        <View style={[common.row,{gap:narrow?4:6,flexWrap:width<360?'wrap':'nowrap'}]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('贴纸本', 'Stickers')} onPress={()=>{ sound.play('stamp'); setAlbum(true); }} style={[styles.customize,{backgroundColor:'#ffdf76',flexGrow:1.4,paddingHorizontal:5}]}>
+        frame={stickerFrame(skyWidth, stageHeight, index, data.stickerBook?.positions?.[id])}/>)}
+      {!!bubble &&
+        <Bubble key={bubble} message={message} reduced={reduced}
+          left={Math.min(x + size * .91, skyWidth - 140)}/>}
+      <View style={[common.row,styles.tools]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('贴纸本', 'Stickers')} onPress={()=>{ sound.play('stamp'); setAlbum(true); }} style={[styles.customize,{backgroundColor:'#fff0bde8',flex:1}]}>
             <Txt numberOfLines={1} size={mini?11:12} weight="800" color="#654020">{t('贴纸本', 'Stickers')}</Txt>
             {packs>0 && <View style={{position:'absolute',right:-3,top:-7,borderRadius:12,backgroundColor:'#ca284e',minWidth:19,alignItems:'center',paddingHorizontal:4}}>
               <Txt size={11} weight="800" color="white">{packs>99?'99+':packs}</Txt>
             </View>}
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('装扮我的小世界', 'Customize my world')} onPress={onCustomize} style={[styles.customize,{flexGrow:1}]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('装扮我的小世界', 'Customize my world')} onPress={onCustomize} style={[styles.customize,{flex:1}]}>
             <Txt numberOfLines={1} size={mini?11:12} weight="700" color={theme.purpleDark}>{t('装扮', 'Dress Up')}</Txt>
           </Pressable>
           <View style={styles.customize}><IconButton icon={muted?'volume-x':'volume-2'} label={muted?t('开启音效', 'Turn sound on'):t('关闭音效', 'Turn sound off')} color={theme.purpleDark} onPress={()=>{
             onMute(!muted);
           }}/></View>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('试听音效', 'Test sound')} disabled={muted}
-            style={[styles.customize,{opacity:muted?.55:1}]} onPress={()=>{
-              const samples = ['chirp','combo4','jar','purr','victory','cheer'] as const;
-              sound.play(samples[preview.current++ % samples.length]);
-              setPreviewing(true);
-              clearTimeout(previewTimer.current);
-              previewTimer.current = setTimeout(() => setPreviewing(false), 850);
-            }}>
-            <Txt size={12} weight="700" color={theme.purpleDark}>{previewing && !muted && !soundError ? t('♫ 试听中', '♫ On') : t('试听', 'Test')}</Txt>
-          </Pressable>
-        </View>
-        {Platform.OS === 'web' && !mini && <Txt size={11} color={theme.muted}>{t('听不到？请检查标签页静音和设备媒体音量。', 'No sound? Check tab and device volume.')}</Txt>}
       </View>
     </View>
     <Pressable accessibilityRole="button" accessibilityLabel={t('查看心愿进度', 'View wish progress')} onPress={onRewards} style={[common.between,{paddingHorizontal:mini?8:18,minHeight:44,flexWrap:'wrap'}]}>
@@ -140,7 +141,7 @@ export function CompanionPanel({ data, saveBook, onMute, experience, feedback, r
       <Txt size={mini?11:13} weight="700" color={theme.purpleDark}>{remaining===undefined?t('选个心愿', 'Pick a wish'):remaining>0?t(`心愿还差 ${remaining} ${item.unit}`, `${remaining} to go`):t('心愿达成啦', 'Wish ready!')} ›</Txt>
     </Pressable>
     {album && <StickerAlbum data={data} save={saveBook} reduced={reduced} close={() => setAlbum(false)}
-      scene={{...column,width:size,skyWidth,level,collection:experience.collection}}/>}
+      scene={{x,y,size,width:skyWidth,height:stageHeight,level,collection:experience.collection}}/>}
   </View>;
 }
 
@@ -195,7 +196,9 @@ export function DailyHarvest({ feedback, experience, balance, reduced, onClose }
 
 const styles = StyleSheet.create({
   companion: { borderRadius: 28, overflow:'hidden', backgroundColor:'#fff9ee', boxShadow:'0 5px 0 #e1dbea' },
-  customize: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius:16,backgroundColor:'#fff',boxShadow:'0 3px 0 #55457933' },
+  tools: {position:'absolute',right:stageTools.inset,top:stageTools.inset,width:stageTools.width,gap:7},
+  bubble: {position:'absolute',top:59,maxWidth:132,backgroundColor:'#fffffff5',borderRadius:18,borderBottomLeftRadius:4,paddingHorizontal:10,paddingVertical:5},
+  customize: { minWidth: 44, minHeight: stageTools.height, alignItems: 'center', justifyContent: 'center', borderRadius:22,backgroundColor:'#ffffffd9',boxShadow:'0 2px 6px #30246726' },
   harvest: { position: 'absolute', bottom: 82, left: 16, right: 16, alignItems: 'center', zIndex: 20 },
   harvestCard: { padding: 12, borderWidth: 2, borderRadius: 25, boxShadow: '0 6px 24px rgba(63, 43, 78, 0.12)' },
   dismiss: { position: 'absolute', top: 6, right: 6 },

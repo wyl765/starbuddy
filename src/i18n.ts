@@ -17,6 +17,8 @@ const listeners = new Set<() => void>();
 export const getLanguage = () => language;
 export const isEnglish = () => language === 'en';
 export const t = (zh: string, en: string) => isEnglish() ? en : zh;
+export const canvasHint = () => t('全幅自由拖动，点下方贴纸置顶。', 'Drag across the sky. Tap a sticker below to bring it forward.');
+export const soundHint = () => t('听不到？请检查标签页静音和设备媒体音量。', 'No sound? Check the tab and device volume.');
 
 export function displayDate(date: string) {
   return isEnglish() ? new Date(`${date}T12:00:00`).toLocaleDateString('en-US', {

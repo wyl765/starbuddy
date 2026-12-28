@@ -5,12 +5,22 @@ import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 
 const driver = Platform.OS !== 'web';
 const sparkle = 'M0 -8 Q1 -1 7 0 Q1 1 0 8 Q-1 1 -7 0 Q-1 -1 0 -8';
 
-export function Sky() {
+const skies = {
+  star: ['#4054ac','#748ce3','#ffc7ac'],
+  dinosaur: ['#277579','#72c6b1','#ffe5a9'],
+  flower: ['#885490','#ee96ac','#ffdbad'],
+  heart: ['#a44275','#eb84a0','#ffccbb'],
+  gem: ['#493999','#8c81e5','#aeeafa'],
+  shell: ['#176ca0','#54bace','#ffdaaf'],
+};
+
+export function Sky({kind = 'star'}: {kind?: keyof typeof skies}) {
   const id = useId().replace(/\W/g, '');
+  const [night,dusk,horizon] = skies[kind];
   return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
     <Svg width="100%" height="100%" viewBox="0 0 400 172" preserveAspectRatio="none">
       <Defs><LinearGradient id={id} x2="0%" y2="100%">
-        <Stop stopColor="#4054ac"/><Stop offset=".55" stopColor="#748ce3"/><Stop offset="1" stopColor="#ffc7ac"/>
+        <Stop stopColor={night}/><Stop offset=".55" stopColor={dusk}/><Stop offset="1" stopColor={horizon}/>
       </LinearGradient></Defs>
       <Rect width="400" height="172" fill={`url(#${id})`}/>
       <Path d="M-10 116 Q44 15 258 3 M220 171 Q310 99 424 90" stroke="#ffffff55" strokeDasharray="3 6" fill="none"/>
