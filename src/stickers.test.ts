@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { addBonus, addDays, createInitialData, getToday, openPack, packProgress, reconcile, redeemReward, setRestDay, toggleSticker, toggleTask } from './engine';
 import { childData, migrate, toChild, updateActive } from './migration';
 import { parseBackup, serializeBackup, validateData, validateFamily } from './validation';
-import { catalog, moveSticker, resetPositions, stickerFrame, stickers } from './stickers';
+import { catalog, moveSticker, resetPositions, stickerFrame, stickerLayout, stickers } from './stickers';
 
 test('全幅贴纸兼容旧坐标，避开边缘和按钮并保留左上方空间', () => {
   const book = {unlockedIds:['rocket'],equippedIds:['rocket'],openedCount:1};
@@ -98,16 +98,39 @@ test('四组图鉴加权无放回，集齐后不可空抽', () => {
   assert.throws(() => openPack(data), /集齐/);
 });
 
-test('仅能装饰已收集的三张，取下可换，拒绝损坏备份', () => {
+test('旧存档可继续贴上全部收藏，取下不影响其他贴纸，拒绝损坏备份', () => {
   let data = history(6);
   assert.throws(() => toggleSticker(data, 'rocket'), /没有/);
   for (let i = 0; i < 4; i++) data = openPack(data, () => 0);
   for (const id of ['rocket', 'moon', 'planet']) data = toggleSticker(data, id);
-  assert.throws(() => toggleSticker(data, 'ufo'), /最多/);
-  const next = toggleSticker(toggleSticker(data, 'moon'), 'ufo');
+  const restored = childData(migrate(parseBackup(serializeBackup(data))));
+  const next = toggleSticker(toggleSticker(restored, 'ufo'), 'moon');
   assert.deepEqual(validateData(next).stickerBook?.equippedIds, ['rocket', 'planet', 'ufo']);
-  for (const bad of [{ equippedIds: ['rex'] }, { openedCount: 9 }, { unlockedIds: ['rocket', 'rocket'] }, { equippedIds: next.stickerBook.unlockedIds }]) {
+  for (const bad of [{ equippedIds: ['rex'] }, { openedCount: 9 }, { unlockedIds: ['rocket', 'rocket'] }, { equippedIds: ['moon','moon'] }]) {
     assert.throws(() => validateData({ ...data, stickerBook: { ...data.stickerBook, ...bad } }), /贴纸/);
+  }
+  const ids = stickers.map(s => s.id);
+  data.stickerBook = { unlockedIds:ids, equippedIds:[], openedCount:ids.length };
+  for (const id of ids) data = toggleSticker(data,id);
+  assert.deepEqual(childData(migrate(parseBackup(serializeBackup(data)))).stickerBook?.equippedIds,ids);
+});
+
+test('不同屏幕上全套贴纸和重合的旧坐标都避开伙伴、按钮和其他贴纸', () => {
+  const ids = stickers.map(s => s.id);
+  for (const [width,height,size,x] of [[288,202,76,20],[358,202,142,83],[640,264,204,173]]) {
+    const y = height-size-4;
+    for (const count of [4,6,12,ids.length]) {
+      const frames = stickerLayout({width,height,size,x,y},{unlockedIds:ids,openedCount:ids.length,
+        equippedIds:ids.slice(0,count), positions:{rocket:{x:.4,y:.7},moon:{x:.4,y:.7}}});
+      assert.equal(frames.size,count);
+      for (const [id,f] of frames) {
+        assert.ok(f.left>=0 && f.top>=0 && f.left+f.size<=width && f.top+f.size<=height);
+        assert.ok(f.left+f.size<=x || f.left>=x+size || f.top+f.size<=y);
+        assert.ok(f.left+f.size<=width-212 || f.top>=56);
+        for (const [other,g] of frames) if (id!==other)
+          assert.ok(Math.abs(f.left-g.left)>=f.size || Math.abs(f.top-g.top)>=f.size);
+      }
+    }
   }
 });
 

@@ -57,9 +57,9 @@ const defaults = [{ x: .14, y: .46 }, { x: .84, y: .66 }, { x: .25, y: .85 }];
 const compactDefaults = [{ x: .46, y: 1 }, { x: .89, y: 1 }, { x: .68, y: 1 }];
 
 // Keep stored travel normalized; only project into the safe area at display time.
-export function stickerFrame(width: number, height: number, index: number, point?: StickerPosition) {
-  const dx = Math.max(0, width - stickerSize);
-  const dy = Math.max(0, height - stickerSize);
+export function stickerFrame(width: number, height: number, index: number, point?: StickerPosition, size = stickerSize) {
+  const dx = Math.max(0, width - size);
+  const dy = Math.max(0, height - size);
   const layout = height < 130 ? compactDefaults : defaults;
   const {x,y} = point && validAxis(point.x) && validAxis(point.y) ? point : layout[index] ?? layout[0];
   const inset = Math.min(9, dx / 2, Math.max(0, (dy - stageTools.inset - stageTools.height) / 2));
@@ -72,6 +72,55 @@ export function stickerFrame(width: number, height: number, index: number, point
     else top = Math.min(dy - inset, below);
   }
   return {left,top};
+}
+
+type Stage = { width: number; height: number; x: number; y: number; size: number };
+
+export function stickerLayout(scene: Stage, book: StickerBook) {
+  const {width, height, x, y, size: buddy} = scene;
+  const ids = book.equippedIds;
+  const frames = new Map<string, {left:number; top:number; size:number}>();
+  if (!width || !ids.length) return frames;
+  const below = stageTools.inset + stageTools.height + 6;
+  const margin = 7;
+  // Reserve a distinct fallback slot for each sticker before applying free-form positions.
+  function slotsFor(size: number) {
+    const slots: {left:number; top:number}[] = [];
+    function fill(left: number, top: number, right: number, bottom: number) {
+      const cols = Math.floor((right-left+6)/(size+6));
+      const rows = Math.floor((bottom-top+6)/(size+6));
+      for (let r=0; r<rows; r++) for (let c=0; c<cols; c++) {
+        slots.push({left:left+(c+.5)*(right-left+6)/cols-(size+6)/2,
+          top:top+(r+.5)*(bottom-top+6)/rows-(size+6)/2});
+      }
+    }
+    fill(margin, below, x-margin, height-margin);
+    fill(x+buddy+margin, below, width-margin, height-margin);
+    fill(margin, margin, width-stageTools.width-stageTools.inset-margin, Math.min(y-margin,below-6));
+    return slots;
+  }
+  let size = stickerSize;
+  let slots = slotsFor(size);
+  while (slots.length < ids.length && size > 8) slots = slotsFor(size -= 2);
+  const ordered = [...ids].sort((a,b) => Number(!!book.positions?.[b])-Number(!!book.positions?.[a]));
+  for (const id of ordered) {
+    const index = ids.indexOf(id);
+    const target = stickerFrame(width,height,index,book.positions?.[id],size);
+    const distance = (slot: typeof target) => Math.hypot(slot.left-target.left,slot.top-target.top);
+    const slot = index < defaults.length || book.positions?.[id]
+      ? slots.sort((a,b) => distance(a)-distance(b)).shift()
+      : slots.splice(index % 2 ? slots.length-1 : 0,1)[0];
+    if (slot) frames.set(id,{...slot,size});
+  }
+  for (const id of ordered) {
+    const point = book.positions?.[id];
+    if (!point) continue;
+    const {left,top} = stickerFrame(width,height,0,point,size);
+    if (left+size+6 > x && left < x+buddy+6 && top+size+6 > y) continue;
+    if ([...frames].some(([other,f]) => other !== id && Math.abs(f.left-left)<size+6 && Math.abs(f.top-top)<size+6)) continue;
+    frames.set(id,{left,top,size});
+  }
+  return frames;
 }
 
 export function moveSticker(book: StickerBook, id: string, point: StickerPosition): StickerBook {

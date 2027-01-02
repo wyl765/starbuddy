@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Platform, Pressable, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { sound } from '../chime';
 import { canvasHint, t } from '../i18n';
-import { moveSticker, resetPositions, stageTools, stickerFrame, stickers, stickerSize } from '../stickers';
+import { moveSticker, resetPositions, stageTools, stickerLayout, stickers } from '../stickers';
 import type { Experience, StickerBook } from '../types';
 import { CompanionArt } from './CompanionArt';
 import { Sky, StarBuddy } from './Sky';
@@ -25,8 +25,11 @@ export function StickerCanvas({ book, scene, reduced, save, cancel, close }: {
   const scale = scene.width ? Math.min(available / scene.width, Math.max(200, height * .45) / scene.height) : 0;
   const size = scene.size * scale;
   const { collection, level } = scene;
+  const frames = stickerLayout(scene,draft);
 
   function drag(id: string, event: GestureResponderEvent) {
+    const stickerSize = frames.get(id)?.size;
+    if (!stickerSize) return;
     const { pageX, pageY } = event.nativeEvent;
     const x = (pageX - origin.current.x) / (scale * (scene.width - stickerSize));
     const y = (pageY - origin.current.y) / (scale * (scene.height - stickerSize));
@@ -57,7 +60,9 @@ export function StickerCanvas({ book, scene, reduced, save, cancel, close }: {
           {collection === 'star' ? <StarBuddy size={size} level={level} reduced/> : <CompanionArt kind={collection} size={size}/>}
         </View>
         {draft.equippedIds.map((id, index) => {
-          const { left, top } = stickerFrame(scene.width, scene.height, index, draft.positions?.[id]);
+          const frame = frames.get(id);
+          if (!frame) return null;
+          const { left, top, size: stickerSize } = frame;
           const moving = active === id;
           return <View key={id} testID="canvas-sticker" accessible
             accessibilityLabel={t('拖动贴纸：', 'Drag sticker: ') + stickers.find(s => s.id === id)?.name}
@@ -74,12 +79,12 @@ export function StickerCanvas({ book, scene, reduced, save, cancel, close }: {
             style={{position:'absolute',left:left*scale,top:top*scale,zIndex:front===id?1:0,
               ...(Platform.OS === 'web' && {touchAction:'none',cursor:'pointer',userSelect:'none'} as const),
               borderRadius:stickerSize*scale,boxShadow:moving?'0 6px 16px #30246755':undefined,
-              transform:[{rotate:index===1?'13deg':'-12deg'},{scale:moving&&!reduced?1.08:1}]}}>
+              transform:[{rotate:index%2?'7deg':'-7deg'},{scale:moving&&!reduced?1.08:1}]}}>
             <View pointerEvents="none"><StickerArt id={id} size={stickerSize*scale}/></View>
           </View>;
         })}
       </View>}
-      <View style={[common.row,{justifyContent:'center',gap:12}]}>
+      <View style={[common.row,{justifyContent:'center',flexWrap:'wrap',gap:6}]}>
         {draft.equippedIds.map(id => <Pressable key={id} accessibilityRole="button" accessibilityState={{selected:front===id}}
           accessibilityLabel={t('选中贴纸：','Select sticker: ') + stickers.find(s => s.id === id)?.name}
           style={{padding:4,borderRadius:16,borderWidth:2,borderColor:front===id?'#6551be':'#efeaff',backgroundColor:'#f5f1ff'}}

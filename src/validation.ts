@@ -194,16 +194,16 @@ function validateBook(input: unknown) {
   const last = Object.hasOwn(fields, 'lastOpenedId');
   const placed = Object.hasOwn(fields, 'positions');
   const book = object(fields, t('贴纸本', 'Sticker album'), ['unlockedIds', 'equippedIds', 'openedCount', ...(last ? ['lastOpenedId'] : []), ...(placed ? ['positions'] : [])]);
-  function ids(value: unknown, allowed: string[], max: number) {
-    const list = array(value, t('贴纸', 'Sticker'), max).map(id => {
+  function ids(value: unknown, allowed: string[]) {
+    const list = array(value, t('贴纸', 'Sticker'), allowed.length).map(id => {
       if (typeof id !== 'string' || !allowed.includes(id)) invalid(t('贴纸', 'Sticker'), t('编号无效或尚未收集', 'is invalid or still locked'));
       return id;
     });
     if (new Set(list).size !== list.length) invalid(t('贴纸', 'Sticker'), t('不能重复', 'can’t contain duplicates'));
     return list;
   }
-  const unlockedIds = ids(book.unlockedIds, stickers.map(s => s.id), stickers.length);
-  const equippedIds = ids(book.equippedIds, unlockedIds, 3);
+  const unlockedIds = ids(book.unlockedIds, stickers.map(s => s.id));
+  const equippedIds = ids(book.equippedIds, unlockedIds);
   const label = t('贴纸位置', 'Sticker position');
   const positions = placed ? Object.fromEntries(Object.entries(object(book.positions, label)).map(([id, value]) => {
     const { x, y } = object(value, label, ['x', 'y']);

@@ -101,7 +101,6 @@ export function StickerAlbum({ data, save, reduced, close, scene }: {
     cancel={() => setEditing(false)} close={close}/>;
   if (card) {
     const gold = card.rank > 0;
-    const limit = !equipped && book.equippedIds.length === 3;
     return <Sheet key="detail" title={opening ? t('惊喜正在路上', 'Here comes a surprise!') : fresh ? t('拆到新贴纸啦！', 'A new sticker!') : t('我的贴纸', 'My sticker')} onClose={close} reducedMotion={reduced}>
       {opening ? <Unwrap finish={finish}/> : <View style={{gap:14}}>
         <View testID="sticker-detail" style={[styles.stage, { backgroundColor:gold?'#fff1c4':'#ebf5ff' }]}>
@@ -112,10 +111,10 @@ export function StickerAlbum({ data, save, reduced, close, scene }: {
           </View>
           <Txt weight="800" size={23}>{card.name}</Txt>
           <Txt size={13} style={{textAlign:'center'}}>{card.story}</Txt>
-          <Txt weight="700" size={12}>{full ? t('全图鉴大满贯🏆', 'Collection complete! 🏆') : `${t('收集进度', 'Collected')} ${book.openedCount} / 24`}</Txt>
+          <Txt weight="700" size={12}>{full ? t('全图鉴大满贯🏆', 'Collection complete! 🏆') : `${t('收集进度', 'Collected')} ${book.openedCount} / ${stickers.length}`}</Txt>
         </View>
         {warning}
-        <Button disabled={limit} label={limit?t('首页已满，先取下一张', 'Remove a sticker first'):equipped?t('从首页取下', 'Remove from home'):t('贴到首页', 'Add to home')} onPress={() => change(card.id)}/>
+        <Button label={equipped?t('从首页取下', 'Remove from home'):t('贴到首页', 'Add to home')} onPress={() => change(card.id)}/>
         <Button variant="secondary" label={t('回到贴纸本', 'Back to album')} onPress={() => { select(''); setFresh(false); setError(''); }}/>
       </View>}
     </Sheet>;
@@ -125,9 +124,9 @@ export function StickerAlbum({ data, save, reduced, close, scene }: {
       <View style={{padding:14,borderRadius:22,backgroundColor:'#352876',gap:10}}>
         <View style={[common.row,{gap:12}]}>
           <StickerArt id="gift" size={70}/>
-          <View>
+          <View style={{flex:1}}>
             <Txt color="#ffde80" weight="800" size={12}>{full?t('全图鉴大满贯🏆', 'Collection complete! 🏆'):book.openedCount?t('我的收藏 ✦', 'My collection ✦'):t('新手见面礼 ✦', 'Welcome gift ✦')}</Txt>
-            <Txt color="white" size={25} weight="800">{book.openedCount} / 24</Txt>
+            <Txt color="white" size={25} weight="800">{book.openedCount} / {stickers.length}</Txt>
           </View>
         </View>
         {!full && <Pressable accessibilityRole="button" disabled={!availablePacks} onPress={() => change()}
@@ -136,12 +135,18 @@ export function StickerAlbum({ data, save, reduced, close, scene }: {
         </Pressable>}
       </View>
       {warning}
-      {!!book.equippedIds.length && <View style={[common.between,{backgroundColor:'#f1edff',padding:10,borderRadius:20}]}>
-        <View style={{flex:1}}>
-          <Txt weight="800" size={13}>{t('已装扮', 'On home')}</Txt>
-          <View style={common.row}>{book.equippedIds.map(id => <StickerArt key={id} id={id} size={32}/>)}</View>
+      {!!book.equippedIds.length && <View style={{backgroundColor:'#f1edff',padding:10,borderRadius:20,gap:6}}>
+        <View style={common.between}>
+          <Txt weight="800" size={13}>{t('已装扮', 'On home')} · {book.equippedIds.length}</Txt>
+          <Button label={t('调整位置','Arrange')} onPress={() => setEditing(true)}/>
         </View>
-        <Button label={t('调整位置','Arrange')} onPress={() => setEditing(true)}/>
+        <View style={[common.row,{flexWrap:'wrap',gap:4}]}>
+          {book.equippedIds.map(id => <Pressable key={id} accessibilityRole="button"
+            accessibilityLabel={t('查看首页贴纸：','View home sticker: ') + stickers.find(s => s.id === id)?.name}
+            style={{padding:4,borderRadius:14,backgroundColor:'white'}} onPress={() => select(id)}>
+            <StickerArt id={id} size={36}/>
+          </Pressable>)}
+        </View>
       </View>}
       {!full && <View style={{gap:8,paddingHorizontal:4}}>
         <Meter label={t('任务打卡', 'Tasks finished')} value={totalCompletedTasks} max={10} color="#684ac5"/>
@@ -169,7 +174,7 @@ export function StickerAlbum({ data, save, reduced, close, scene }: {
         </View>
       </View>)}
       <Txt size={12}>{t('★ 普通　★★ 闪耀稀有　★★★ 隐藏彩蛋', '★ Common  ★★ Rare  ★★★ Secret')}</Txt>
-      <Txt size={12}>{stickerRule()} {t('每盒都是新贴纸，点亮后最多可贴 3 张到首页。', 'Each pack has a new sticker. Add up to 3 to your home screen.')}</Txt>
+      <Txt size={12}>{stickerRule()} {t('每盒都是新贴纸。解锁的贴纸都能贴到首页，每款一张。点已装扮的贴纸就能取下。', 'Every pack has a new sticker. Add all your unlocked stickers to home, one of each. Tap one under On home to remove it.')}</Txt>
     </View>
   </Sheet>;
 }

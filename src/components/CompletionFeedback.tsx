@@ -5,7 +5,7 @@ import { collections, getCompanionName } from '../collections';
 import type { CompletionFeedback } from '../completion';
 import type { AppData, Experience, Progress } from '../types';
 import { packProgress } from '../engine';
-import { stageTools, stickerFrame, stickers, stickerSize } from '../stickers';
+import { stageTools, stickerLayout, stickers } from '../stickers';
 import { StickerAlbum, type SaveBook } from './StickerAlbum';
 import { StickerArt } from './StickerArt';
 import { Collectible, CollectionScene, CompanionArt } from './CompanionArt';
@@ -42,13 +42,13 @@ export function TaskPulse({ children, event, reduced }: { children: ReactNode; e
   </Animated.View>;
 }
 
-function Decoration({ id, index, reduced, frame }: { id: string; index: number; reduced: boolean; frame: ReturnType<typeof stickerFrame> }) {
+function Decoration({ id, index, reduced, frame }: { id: string; index: number; reduced: boolean; frame: {left:number;top:number;size:number} }) {
   const [tap, setTap] = useState(0);
   const transform = useBounce(tap, 0, reduced);
   return <Pressable testID="home-sticker" accessibilityRole="button" accessibilityLabel={`${t('首页贴纸：', 'Home sticker: ')}${stickers.find(s => s.id === id)?.name}`}
     onPress={() => { sound.play(index === 1 ? 'chirp' : 'purr'); setTap(n => n + 1); }}
-    style={[{position:'absolute',transform:[{rotate:index===1?'13deg':'-12deg'}]},frame]}>
-    <Animated.View style={{transform}}><StickerArt id={id} size={stickerSize}/></Animated.View>
+    style={{position:'absolute',left:frame.left,top:frame.top,transform:[{rotate:index%2?'7deg':'-7deg'}]}}>
+    <Animated.View style={{transform}}><StickerArt id={id} size={frame.size}/></Animated.View>
   </Pressable>;
 }
 
@@ -85,12 +85,15 @@ export function CompanionPanel({ data, saveBook, onMute, experience, feedback, r
   const muted = useSyncExternalStore(sound.subscribe, sound.isMuted);
   const {width,height} = useWindowDimensions();
   const mini = height < 680 || width < 370;
-  const stageHeight = mini ? 108 : Math.min(264, Math.max(202, skyWidth * .5));
-  const size = stageHeight - (mini ? 32 : 60);
+  const book = data.stickerBook;
+  const stageHeight = mini ? Math.max(108, Math.min(202, 72 + (book?.equippedIds.length ?? 0)*10)) : Math.min(264, Math.max(202, skyWidth * .5));
+  const size = mini ? 76 : stageHeight - 60;
   const x = skyWidth * (mini ? .20 : .43) - size / 2;
   const y = stageHeight - size - 4;
   const earned = progress.totalEarned;
   const level = [1, 5, 14].filter(n => earned >= n).length;
+  const scene = {x,y,size,width:skyWidth,height:stageHeight,level,collection:experience.collection};
+  const frames = book && stickerLayout(scene, book);
   const packs = data.stickerBook?.openedCount === stickers.length ? 0 : packProgress(data).availablePacks;
   const item = collections[experience.collection];
   const buddy = getCompanionName(experience);
@@ -115,8 +118,10 @@ export function CompanionPanel({ data, saveBook, onMute, experience, feedback, r
         </Floating>
         {!!wave && !reduced && <Burst key={wave} hearts/>}
       </Pressable>
-      {data.stickerBook?.equippedIds.map((id,index) => <Decoration key={id} id={id} index={index} reduced={reduced}
-        frame={stickerFrame(skyWidth, stageHeight, index, data.stickerBook?.positions?.[id])}/>)}
+      {book?.equippedIds.map((id,index) => {
+        const frame = frames?.get(id);
+        return frame && <Decoration key={id} id={id} index={index} reduced={reduced} frame={frame}/>;
+      })}
       {!!bubble &&
         <Bubble key={bubble} message={message} reduced={reduced}
           left={Math.min(x + size * .91, skyWidth - 140)}/>}
@@ -141,7 +146,7 @@ export function CompanionPanel({ data, saveBook, onMute, experience, feedback, r
       <Txt size={mini?11:13} weight="700" color={theme.purpleDark}>{remaining===undefined?t('选个心愿', 'Pick a wish'):remaining>0?t(`心愿还差 ${remaining} ${item.unit}`, `${remaining} to go`):t('心愿达成啦', 'Wish ready!')} ›</Txt>
     </Pressable>
     {album && <StickerAlbum data={data} save={saveBook} reduced={reduced} close={() => setAlbum(false)}
-      scene={{x,y,size,width:skyWidth,height:stageHeight,level,collection:experience.collection}}/>}
+      scene={scene}/>}
   </View>;
 }
 

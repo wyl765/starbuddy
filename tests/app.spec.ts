@@ -818,6 +818,68 @@ test('mute and earned stickers survive reload without spending the reward', asyn
   expect(getProgress(await saved(page)).balance).toBe(1);
 });
 
+test('390px 贴纸：逐张贴满一套、刷新、取下并检查平板布局', async ({ page }) => {
+  await page.setViewportSize({width:390,height:844});
+  const family = migrate(createInitialData('小满'));
+  const ids = stickers.map(s => s.id);
+  family.children[0].stickerBook = {unlockedIds:ids,equippedIds:[],openedCount:ids.length};
+  await page.addInitScript(({key,family}) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(family));
+  },{key,family});
+  const button = (name:string) => page.getByRole('button',{name,exact:true});
+  const home = page.getByTestId('home-sticker');
+  async function check(name:string) {
+    await page.evaluate(async () => { await document.fonts.ready; });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+    if (process.env.MANY_STICKER_SHOTS) await page.screenshot({path:join(process.env.MANY_STICKER_SHOTS,`${name}.png`),animations:'disabled'});
+  }
+  await page.goto('./');
+  await button('贴纸本').click();
+  for (const [index,s] of stickers.slice(0,6).entries()) {
+    await page.getByRole('button',{name:new RegExp(`^${s.name}，`)}).click();
+    await button('贴到首页').click();
+    await expect(button('从首页取下')).toBeVisible();
+    if (index===3 || index===5) {
+      await button('关闭').click();
+      await expect(home).toHaveCount(index+1);
+      if (index===5) break;
+      await check('01-四张');
+      await button('贴纸本').click();
+    } else await button('回到贴纸本').click();
+  }
+  await page.reload();
+  await expect(home).toHaveCount(6);
+  expect((await saved(page)).stickerBook?.equippedIds).toEqual(ids.slice(0,6));
+  await check('02-刷新后六张');
+  await button('贴纸本').click();
+  await button('查看首页贴纸：奶酪弯月').click();
+  await button('从首页取下').click();
+  await expect(button('贴到首页')).toBeVisible();
+  await button('关闭').click();
+  await page.reload();
+  await expect(home).toHaveCount(5);
+  await expect(button('首页贴纸：奶酪弯月')).toHaveCount(0);
+  await check('03-取下弯月');
+  await page.evaluate(({key,ids}) => {
+    const family = JSON.parse(localStorage.getItem(key)!);
+    family.children[0].stickerBook.equippedIds = ids;
+    localStorage.setItem(key,JSON.stringify(family));
+  },{key,ids});
+  await page.reload();
+  await expect(home).toHaveCount(ids.length);
+  await check('04-全部贴纸');
+  await button('贴纸本').click();
+  await expect(button('调整位置')).toBeVisible();
+  await check('05-贴纸本');
+  await button('调整位置').click();
+  await expect(page.getByTestId('canvas-sticker')).toHaveCount(ids.length);
+  await check('06-装扮画布');
+  await button('完成保存').click();
+  await page.setViewportSize({width:820,height:1180});
+  await expect.poll(async () => (await page.getByTestId('buddy-stage').boundingBox())!.width).toBeGreaterThan(400);
+  await check('07-平板');
+});
+
 test('390px 盲盒：历史进度、开箱揭晓、贴到首页、刷新和取下', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const today = getToday();

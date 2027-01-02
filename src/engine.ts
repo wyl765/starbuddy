@@ -157,7 +157,6 @@ export function toggleSticker(data: AppData, id: string) {
   if (!book?.unlockedIds.includes(id)) throw new Error(t('还没有收集到这张贴纸。', 'You haven’t collected this sticker yet.'));
   const equippedIds = book.equippedIds.includes(id)
     ? book.equippedIds.filter(item => item !== id) : [...book.equippedIds, id];
-  if (equippedIds.length > 3) throw new Error(t('首页最多贴 3 张，先取下一张吧。', 'You can display three stickers. Take one off first.'));
   const next = { ...book, equippedIds };
   if (book.positions?.[id]) {
     const positions = { ...book.positions };
