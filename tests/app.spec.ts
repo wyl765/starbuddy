@@ -169,6 +169,7 @@ test.describe('分龄、朗读与休息日', () => {
     await expect(page.getByText('Recommended for age 15')).toBeVisible();
     await expect(page.getByRole('checkbox', { name: 'Focused reading' })).toBeChecked();
     await page.getByRole('button', { name: 'Start StarBuddy' }).click();
+    await expect(page.getByTestId('buddy-stage')).toBeVisible();
     await expect.poll(async () => (await saved(page)).rewards[0].title).toBe('Pick a weekend project');
   });
 
